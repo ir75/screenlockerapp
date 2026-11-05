@@ -29,7 +29,7 @@ public class WebServerService extends Service {
         super.onCreate();
         createNotificationChannel();
 
-        String ip = NetworkUtil.getWifiIpAddress();
+        String ip = NetworkUtil.getWifiIpAddress(this);
         if (ip == null) {
             Log.w(TAG, "No Wi-Fi IP found — not starting web server");
             boundIp = null;

@@ -73,6 +73,10 @@ public class AdminWebServer extends NanoHTTPD {
                     if (!authed) return redirect("/login");
                     if (method == Method.POST) return handleDisableAll(params);
                     break;
+                case "/disable-webserver":
+                    if (!authed) return redirect("/login");
+                    if (method == Method.POST) return handleDisableWebServer();
+                    break;
                 default:
                     break;
             }
@@ -166,6 +170,23 @@ public class AdminWebServer extends NanoHTTPD {
         context.stopService(new Intent(context, OverlayService.class));
         Log.i(TAG, "Quick lock stopped from web UI");
         return redirect("/");
+    }
+
+    /**
+     * Turns off the web server itself (spec 3.9) — for a hostile/untrusted
+     * network. The service stop is async, so this request finishes writing
+     * its response before the server actually goes down. Re-enabling it
+     * requires physical access to the tablet (local Admin panel, spec 4.3) —
+     * there is no remote way back on by design.
+     */
+    private Response handleDisableWebServer() {
+        Log.i(TAG, "Web server disabling itself (requested from dashboard)");
+        new android.os.Handler(context.getMainLooper()).postDelayed(() ->
+                context.stopService(new Intent(context, WebServerService.class)), 1000);
+        return page(layout("Screen Locker — Web server disabled",
+                "<div class='card'><h1>Web server disabled</h1>"
+                        + "<p class='muted'>This web admin panel is now off. Re-enable it from the "
+                        + "device itself (Admin panel).</p></div>"));
     }
 
     private Response handleDisableAll(Map<String, String> params) {
@@ -282,6 +303,15 @@ public class AdminWebServer extends NanoHTTPD {
                 + "<input type='hidden' name='disabled' value='" + (disabled ? "0" : "1") + "'>"
                 + "<button type='submit' class='" + (disabled ? "" : "danger") + "'>"
                 + (disabled ? "Re-enable restrictions" : "Disable everything") + "</button>"
+                + "</form></div>"
+                + "<div class='card'>"
+                + "<h1>Untrusted network</h1>"
+                + "<p class='muted'>Turns off this web panel entirely. Restrictions/schedule keep "
+                + "running — only the network admin access is removed. Re-enable from the tablet's "
+                + "own Admin panel (there is no remote way back on).</p>"
+                + "<form method='POST' action='/disable-webserver' "
+                + "onsubmit=\"return confirm('Turn off the web panel? You will need the tablet itself to turn it back on.')\">"
+                + "<button type='submit' class='danger'>Disable web panel</button>"
                 + "</form></div>");
     }
 
