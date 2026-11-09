@@ -242,4 +242,27 @@ public class SettingsStore {
     public void setSecretRecoveryPassword(String password) {
         prefs.edit().putString("secret_recovery_password", password).apply();
     }
+
+    // ---- Lock screen appearance: text/colors/font (spec 3.4) ----
+
+    public int getLockBgColor() {
+        return prefs.getInt("lock_bg_color", android.graphics.Color.BLACK);
+    }
+
+    public int getLockTextColor() {
+        return prefs.getInt("lock_text_color", android.graphics.Color.WHITE);
+    }
+
+    /** One of "default" / "sans" / "serif" / "monospace". */
+    public String getLockFont() {
+        return prefs.getString("lock_font", "default");
+    }
+
+    public void setLockAppearance(int bgColor, int textColor, String font) {
+        prefs.edit()
+                .putInt("lock_bg_color", bgColor)
+                .putInt("lock_text_color", textColor)
+                .putString("lock_font", font)
+                .apply();
+    }
 }

@@ -93,6 +93,10 @@ public class AdminWebServer extends NanoHTTPD {
                     if (!authed) return redirect("/login");
                     if (method == Method.POST) return handleBonus(params);
                     break;
+                case "/appearance":
+                    if (!authed) return redirect("/login");
+                    if (method == Method.POST) return handleAppearance(params);
+                    break;
                 default:
                     break;
             }
@@ -293,6 +297,44 @@ public class AdminWebServer extends NanoHTTPD {
         return redirect("/");
     }
 
+    private Response handleAppearance(Map<String, String> params) {
+        int bg = parseHexColor(params.get("bg"), store.getLockBgColor());
+        int text = parseHexColor(params.get("text"), store.getLockTextColor());
+        String font = params.get("font");
+        if (font == null || font.trim().isEmpty()) font = store.getLockFont();
+        store.setLockAppearance(bg, text, font);
+        Log.i(TAG, "Lock screen appearance updated from web UI");
+        return redirect("/");
+    }
+
+    private static int parseHexColor(String hex, int fallback) {
+        if (hex == null) return fallback;
+        hex = hex.trim();
+        if (hex.startsWith("#")) hex = hex.substring(1);
+        try {
+            return 0xFF000000 | Integer.parseInt(hex, 16);
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
+
+    private static String colorToHex(int color) {
+        return String.format("#%06X", color & 0xFFFFFF);
+    }
+
+    private static final String[] FONT_VALUES = {"default", "sans", "serif", "monospace"};
+    private static final String[] FONT_LABELS = {"Default", "Sans", "Serif", "Monospace"};
+
+    private static String fontOptionsHtml(String selected) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < FONT_VALUES.length; i++) {
+            sb.append("<option value='").append(FONT_VALUES[i]);
+            if (FONT_VALUES[i].equals(selected)) sb.append("' selected='selected");
+            sb.append("'>").append(FONT_LABELS[i]).append("</option>");
+        }
+        return sb.toString();
+    }
+
     private Response handleScheduleSave(Map<String, String> params) {
         for (int day = 0; day < 7; day++) {
             boolean restricted = "1".equals(params.get("restricted_" + day));
@@ -399,7 +441,8 @@ public class AdminWebServer extends NanoHTTPD {
                 + "body{font-family:system-ui,sans-serif;max-width:480px;margin:40px auto;padding:0 16px;background:#f5f5f5}"
                 + "h1{font-size:20px}"
                 + ".card{background:#fff;border-radius:8px;padding:20px;margin-bottom:16px;box-shadow:0 1px 3px rgba(0,0,0,.1)}"
-                + "input[type=text],input[type=password]{width:100%;padding:8px;margin:6px 0 12px;box-sizing:border-box;border:1px solid #ccc;border-radius:4px}"
+                + "input[type=text],input[type=password],select{width:100%;padding:8px;margin:6px 0 12px;box-sizing:border-box;border:1px solid #ccc;border-radius:4px}"
+                + "input[type=color]{width:60px;height:36px;padding:2px;margin:6px 0 12px;border:1px solid #ccc;border-radius:4px}"
                 + "button{background:#2563eb;color:#fff;border:none;padding:10px 16px;border-radius:4px;cursor:pointer;font-size:14px}"
                 + "button.danger{background:#dc2626}"
                 + ".error{color:#dc2626;margin-bottom:10px}"
@@ -492,6 +535,16 @@ public class AdminWebServer extends NanoHTTPD {
                 + "<button type='submit' class='danger'>Unlock</button>"
                 + "</form>"
                 + "</div>"
+                + "<div class='card'>"
+                + "<h1>Lock screen appearance</h1>"
+                + "<form method='POST' action='/appearance'>"
+                + "<label>Background color</label><input type='color' name='bg' value='"
+                + colorToHex(store.getLockBgColor()) + "'>"
+                + "<label>Text color</label><input type='color' name='text' value='"
+                + colorToHex(store.getLockTextColor()) + "'>"
+                + "<label>Font</label><select name='font'>" + fontOptionsHtml(store.getLockFont()) + "</select>"
+                + "<button type='submit'>Save appearance</button>"
+                + "</form></div>"
                 + "<div class='card'>"
                 + "<h1>Hand off to someone else</h1>"
                 + "<p class='muted'>Disables all restrictions until you turn this back on.</p>"

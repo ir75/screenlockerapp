@@ -18,10 +18,23 @@ import android.widget.TextView;
  * this is what keeps it working even when the web panel is disabled, spec 3.9).
  */
 public class AdminActivity extends Activity {
+
+    private static final int[] BG_COLORS =
+            {android.graphics.Color.BLACK, 0xFF0D1B2A, 0xFF1A1A2E};
+    private static final String[] BG_NAMES = {"Black", "Navy", "Midnight"};
+    private static final int[] TEXT_COLORS =
+            {android.graphics.Color.WHITE, android.graphics.Color.LTGRAY, android.graphics.Color.YELLOW};
+    private static final String[] TEXT_NAMES = {"White", "Light gray", "Yellow"};
+    private static final String[] FONTS = {"default", "sans", "serif", "monospace"};
+    private static final String[] FONT_NAMES = {"Default", "Sans", "Serif", "Monospace"};
+
     private SettingsStore store;
     private TextView statusText;
     private EditText quickLockInput;
     private EditText bonusInput;
+    private Button bgButton;
+    private Button textColorButton;
+    private Button fontButton;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -67,6 +80,29 @@ public class AdminActivity extends Activity {
         quickLockRow.addView(lockNow);
         quickLockRow.addView(unlock);
         root.addView(quickLockRow);
+
+        root.addView(sectionLabel("Lock screen appearance"));
+        bgButton = new Button(this);
+        bgButton.setOnClickListener(v -> {
+            int next = (indexOf(BG_COLORS, store.getLockBgColor()) + 1) % BG_COLORS.length;
+            store.setLockAppearance(BG_COLORS[next], store.getLockTextColor(), store.getLockFont());
+            refreshAppearanceButtons();
+        });
+        root.addView(bgButton);
+        textColorButton = new Button(this);
+        textColorButton.setOnClickListener(v -> {
+            int next = (indexOf(TEXT_COLORS, store.getLockTextColor()) + 1) % TEXT_COLORS.length;
+            store.setLockAppearance(store.getLockBgColor(), TEXT_COLORS[next], store.getLockFont());
+            refreshAppearanceButtons();
+        });
+        root.addView(textColorButton);
+        fontButton = new Button(this);
+        fontButton.setOnClickListener(v -> {
+            int next = (indexOf(FONTS, store.getLockFont()) + 1) % FONTS.length;
+            store.setLockAppearance(store.getLockBgColor(), store.getLockTextColor(), FONTS[next]);
+            refreshAppearanceButtons();
+        });
+        root.addView(fontButton);
 
         root.addView(sectionLabel("Bonus time"));
         bonusInput = new EditText(this);
@@ -147,6 +183,25 @@ public class AdminActivity extends Activity {
         return tv;
     }
 
+    private void refreshAppearanceButtons() {
+        int bgIdx = indexOf(BG_COLORS, store.getLockBgColor());
+        int textIdx = indexOf(TEXT_COLORS, store.getLockTextColor());
+        bgButton.setText("Background: " + (bgIdx >= 0 ? BG_NAMES[bgIdx] : "Custom") + " (tap to change)");
+        textColorButton.setText("Text color: " + (textIdx >= 0 ? TEXT_NAMES[textIdx] : "Custom") + " (tap to change)");
+        fontButton.setText("Font: " + FONT_NAMES[indexOf(FONTS, store.getLockFont())] + " (tap to change)");
+    }
+
+    /** -1 means "not one of the presets" — e.g. set via the web UI's free color picker. */
+    private static int indexOf(int[] arr, int value) {
+        for (int i = 0; i < arr.length; i++) if (arr[i] == value) return i;
+        return -1;
+    }
+
+    private static int indexOf(String[] arr, String value) {
+        for (int i = 0; i < arr.length; i++) if (arr[i].equals(value)) return i;
+        return 0;
+    }
+
     private void refreshStatus() {
         boolean disabled = store.isDisabledAll();
         boolean forced = store.isForcedLock();
@@ -158,6 +213,7 @@ public class AdminActivity extends Activity {
         disableAllButton.setText(disabled ? "Re-enable restrictions" : "Disable everything");
         String addr = WebServerService.getBoundAddress();
         webAddressText.setText(addr != null ? "Currently running at http://" + addr : "Currently stopped");
+        refreshAppearanceButtons();
     }
 
     @Override

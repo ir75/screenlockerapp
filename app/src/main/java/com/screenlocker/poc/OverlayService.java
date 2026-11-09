@@ -6,6 +6,7 @@ import android.app.Service;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
@@ -137,7 +138,7 @@ public class OverlayService extends Service {
         params.gravity = Gravity.CENTER;
 
         root = new FrameLayout(this);
-        root.setBackgroundColor(Color.BLACK);
+        root.setBackgroundColor(new SettingsStore(this).getLockBgColor());
         showLockContent();
 
         windowManager.addView(root, params);
@@ -165,15 +166,24 @@ public class OverlayService extends Service {
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
         root.addView(content, contentParams);
 
+        SettingsStore appearanceStore = new SettingsStore(this);
+        Typeface font = typefaceFor(appearanceStore.getLockFont());
+        int textColor = appearanceStore.getLockTextColor();
+
         if (forcedMessage != null && !forcedMessage.trim().isEmpty()) {
-            content.addView(textView(forcedMessage, Color.YELLOW, 28));
+            TextView forced = textView(forcedMessage, Color.YELLOW, 28);
+            forced.setTypeface(font);
+            content.addView(forced);
         }
-        content.addView(textView(
+        TextView standard = textView(
                 standardMessage != null && !standardMessage.isEmpty()
                         ? standardMessage : "LOCKED (PoC)\nПриходи завтра в 8 утра",
-                Color.WHITE, 24));
+                textColor, 24);
+        standard.setTypeface(font);
+        content.addView(standard);
 
         countdownLabel = textView("", Color.LTGRAY, 20);
+        countdownLabel.setTypeface(font);
         content.addView(countdownLabel);
         countdownHandler.removeCallbacks(countdownTick);
         countdownHandler.post(countdownTick);
@@ -414,6 +424,16 @@ public class OverlayService extends Service {
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
         root.addView(content, contentParams);
         return content;
+    }
+
+    private static Typeface typefaceFor(String font) {
+        if (font == null) return Typeface.DEFAULT;
+        switch (font) {
+            case "sans": return Typeface.SANS_SERIF;
+            case "serif": return Typeface.SERIF;
+            case "monospace": return Typeface.MONOSPACE;
+            default: return Typeface.DEFAULT;
+        }
     }
 
     private TextView textView(String text, int color, float size) {
