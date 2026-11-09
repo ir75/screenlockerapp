@@ -309,10 +309,10 @@ public class OverlayService extends Service {
         LinearLayout content = centeredColumn();
 
         SecureRandom rnd = new SecureRandom();
-        // TODO: difficulty should scale with the child's age, configured during
-        // setup (spec 4.3) — not wired up yet, hardcoded to a fixed range.
-        int a = 4 + rnd.nextInt(8); // 4..11
-        int b = 4 + rnd.nextInt(8);
+        int[] range = MathDifficulty.factorRangeForAge(new SettingsStore(this).getChildAge());
+        int span = range[1] - range[0] + 1;
+        int a = range[0] + rnd.nextInt(span);
+        int b = range[0] + rnd.nextInt(span);
         mathAnswer = a * b;
 
         content.addView(textView(a + " × " + b + " = ?", Color.WHITE, 30));

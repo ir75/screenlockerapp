@@ -107,6 +107,10 @@ public class AdminWebServer extends NanoHTTPD {
                     if (!authed) return redirect("/login");
                     if (method == Method.POST) return handleLanguage(params);
                     break;
+                case "/child-age":
+                    if (!authed) return redirect("/login");
+                    if (method == Method.POST) return handleChildAge(params);
+                    break;
                 default:
                     break;
             }
@@ -136,6 +140,9 @@ public class AdminWebServer extends NanoHTTPD {
         if (lang != null && (lang.equals("ru") || lang.equals("en") || lang.equals("pt"))) {
             store.setLockLanguage(lang);
         }
+
+        Integer age = parseAge(params.get("child_age"));
+        if (age != null) store.setChildAge(age);
 
         String email = params.get("email");
         String appPassword = params.get("app_password");
@@ -314,6 +321,25 @@ public class AdminWebServer extends NanoHTTPD {
         }
         store.setQuickLockTemplates(templates);
         Log.i(TAG, "Quick lock templates updated from web UI, count=" + templates.size());
+        return redirect("/");
+    }
+
+    private static Integer parseAge(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return null;
+        try {
+            int age = Integer.parseInt(raw.trim());
+            return Math.max(3, Math.min(age, 17));
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private Response handleChildAge(Map<String, String> params) {
+        Integer age = parseAge(params.get("child_age"));
+        if (age != null) {
+            store.setChildAge(age);
+            Log.i(TAG, "Child age updated from web UI: " + age);
+        }
         return redirect("/");
     }
 
@@ -523,6 +549,10 @@ public class AdminWebServer extends NanoHTTPD {
                 + "<option value='en'>English</option>"
                 + "<option value='pt'>Portuguese</option>"
                 + "</select>"
+                + "<label>Child's age</label>"
+                + "<input type='number' name='child_age' min='3' max='17' value='8'>"
+                + "<p class='muted'>Sets the difficulty of the multiplication challenge used for "
+                + "on-device recovery/admin access (spec 4.3).</p>"
                 + "<hr style='margin:16px 0;border:none;border-top:1px solid #eee'>"
                 + "<p class='muted'>Optional but recommended: a Gmail account used only to send "
                 + "you recovery emails (lockout notices, recovery codes). Needs an "
@@ -622,6 +652,13 @@ public class AdminWebServer extends NanoHTTPD {
                 + colorToHex(store.getLockTextColor()) + "'>"
                 + "<label>Font</label><select name='font'>" + fontOptionsHtml(store.getLockFont()) + "</select>"
                 + "<button type='submit'>Save appearance</button>"
+                + "</form></div>"
+                + "<div class='card'>"
+                + "<h1>Recovery math difficulty</h1>"
+                + "<form method='POST' action='/child-age'>"
+                + "<label>Child's age</label>"
+                + "<input type='number' name='child_age' min='3' max='17' value='" + store.getChildAge() + "'>"
+                + "<button type='submit'>Save</button>"
                 + "</form></div>"
                 + "<div class='card'>"
                 + "<h1>Lock screen language</h1>"

@@ -294,4 +294,14 @@ public class SettingsStore {
     public void setLockLanguage(String lang) {
         prefs.edit().putString("lock_language", lang).apply();
     }
+
+    // ---- Child's age, drives math-challenge difficulty (spec 4.3) ----
+
+    public int getChildAge() {
+        return prefs.getInt("child_age", 8);
+    }
+
+    public void setChildAge(int age) {
+        prefs.edit().putInt("child_age", age).apply();
+    }
 }
