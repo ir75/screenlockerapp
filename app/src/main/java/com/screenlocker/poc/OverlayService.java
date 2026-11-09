@@ -12,7 +12,9 @@ import android.media.AudioManager;
 import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.text.InputType;
 import android.util.Log;
 import android.view.Gravity;
@@ -60,6 +62,10 @@ public class OverlayService extends Service {
     private TextView addressLabel;
     private int mathAnswer;
 
+    private final Handler countdownHandler = new Handler(Looper.getMainLooper());
+    private TextView countdownLabel;
+    private final Runnable countdownTick = this::updateCountdown;
+
     @Override
     public void onCreate() {
         super.onCreate();
@@ -87,6 +93,7 @@ public class OverlayService extends Service {
     @Override
     public void onDestroy() {
         super.onDestroy();
+        countdownHandler.removeCallbacksAndMessages(null);
         releaseAudioFocus();
         restoreMusicVolume();
         removeOverlay();
@@ -166,6 +173,11 @@ public class OverlayService extends Service {
                         ? standardMessage : "LOCKED (PoC)\nПриходи завтра в 8 утра",
                 Color.WHITE, 24));
 
+        countdownLabel = textView("", Color.LTGRAY, 20);
+        content.addView(countdownLabel);
+        countdownHandler.removeCallbacks(countdownTick);
+        countdownHandler.post(countdownTick);
+
         Button closeButton = new Button(this);
         closeButton.setText("Close overlay (PoC exit)");
         closeButton.setOnClickListener(v -> stopSelf());
@@ -200,6 +212,29 @@ public class OverlayService extends Service {
             onHiddenTap();
         });
         addressLabel.setOnClickListener(v -> onHiddenTap());
+    }
+
+    /** Spec 3.4 point 3: live countdown to next unlock. Self-stops once the lock
+     *  screen is navigated away from (countdownLabel gets detached by removeAllViews). */
+    private void updateCountdown() {
+        if (countdownLabel == null || countdownLabel.getParent() == null) {
+            return;
+        }
+        if (!ScheduleChecker.isLockedNow(this)) {
+            countdownLabel.setText("");
+        } else {
+            long remainingMs = ScheduleChecker.computeNextBoundaryMillis(this) - System.currentTimeMillis();
+            countdownLabel.setText(formatCountdown(remainingMs));
+        }
+        countdownHandler.postDelayed(countdownTick, 1000);
+    }
+
+    private static String formatCountdown(long millis) {
+        long totalSeconds = Math.max(0, millis) / 1000;
+        long h = totalSeconds / 3600;
+        long m = (totalSeconds % 3600) / 60;
+        long s = totalSeconds % 60;
+        return String.format("%02d:%02d:%02d", h, m, s);
     }
 
     private void onHiddenTap() {
