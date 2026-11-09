@@ -5,7 +5,9 @@ import android.content.Intent;
 import android.util.Log;
 
 import java.security.SecureRandom;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import fi.iki.elonen.NanoHTTPD;
@@ -96,6 +98,10 @@ public class AdminWebServer extends NanoHTTPD {
                 case "/appearance":
                     if (!authed) return redirect("/login");
                     if (method == Method.POST) return handleAppearance(params);
+                    break;
+                case "/quicklock/templates":
+                    if (!authed) return redirect("/login");
+                    if (method == Method.POST) return handleSaveTemplates(params);
                     break;
                 default:
                     break;
@@ -290,6 +296,18 @@ public class AdminWebServer extends NanoHTTPD {
         return redirect("/");
     }
 
+    private Response handleSaveTemplates(Map<String, String> params) {
+        String raw = params.getOrDefault("templates", "");
+        List<String> templates = new ArrayList<>();
+        for (String line : raw.split("\n")) {
+            String t = line.trim();
+            if (!t.isEmpty()) templates.add(t);
+        }
+        store.setQuickLockTemplates(templates);
+        Log.i(TAG, "Quick lock templates updated from web UI, count=" + templates.size());
+        return redirect("/");
+    }
+
     private Response handleQuickLockStop() {
         store.setForcedLock(false);
         ScheduleEnforcer.enforceNow(context);
@@ -324,6 +342,15 @@ public class AdminWebServer extends NanoHTTPD {
 
     private static final String[] FONT_VALUES = {"default", "sans", "serif", "monospace"};
     private static final String[] FONT_LABELS = {"Default", "Sans", "Serif", "Monospace"};
+
+    private String templateOptionsHtml() {
+        StringBuilder sb = new StringBuilder();
+        for (String template : store.getQuickLockTemplates()) {
+            String escaped = escapeHtml(template);
+            sb.append("<option value='").append(escaped).append("'>").append(escaped).append("</option>");
+        }
+        return sb.toString();
+    }
 
     private static String fontOptionsHtml(String selected) {
         StringBuilder sb = new StringBuilder();
@@ -528,12 +555,26 @@ public class AdminWebServer extends NanoHTTPD {
                 + "<h1>Quick lock</h1>"
                 + "<form method='POST' action='/quicklock'>"
                 + "<label>Message shown on the lock screen</label>"
-                + "<input type='text' name='text' value='" + quickLockText + "'>"
+                + "<input type='text' name='text' id='quicklock_text' value='" + quickLockText + "'>"
+                + "<label>Or pick a saved template</label>"
+                + "<select onchange=\"if(this.value)document.getElementById('quicklock_text').value=this.value\">"
+                + "<option value=''>-- saved templates --</option>"
+                + templateOptionsHtml()
+                + "</select>"
                 + "<button type='submit'>Lock now</button>"
                 + "</form>"
                 + "<form method='POST' action='/quicklock/stop' style='margin-top:8px'>"
                 + "<button type='submit' class='danger'>Unlock</button>"
                 + "</form>"
+                + "<details style='margin-top:12px'>"
+                + "<summary class='muted' style='cursor:pointer'>Edit saved templates</summary>"
+                + "<form method='POST' action='/quicklock/templates'>"
+                + "<label>One per line</label>"
+                + "<textarea name='templates' rows='4' style='width:100%;box-sizing:border-box;padding:8px;"
+                + "border:1px solid #ccc;border-radius:4px;font-family:inherit'>"
+                + escapeHtml(String.join("\n", store.getQuickLockTemplates())) + "</textarea>"
+                + "<button type='submit'>Save templates</button>"
+                + "</form></details>"
                 + "</div>"
                 + "<div class='card'>"
                 + "<h1>Lock screen appearance</h1>"

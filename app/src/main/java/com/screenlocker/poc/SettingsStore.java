@@ -3,6 +3,9 @@ package com.screenlocker.poc;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Persistent app state backing the web UI: password hash, lockout counters,
  * quick-lock text, and the "disable everything" flag. Plain SharedPreferences
@@ -264,5 +267,21 @@ public class SettingsStore {
                 .putInt("lock_text_color", textColor)
                 .putString("lock_font", font)
                 .apply();
+    }
+
+    // ---- Saved quick-lock templates (spec 3.3), separate from the one-off text ----
+
+    public List<String> getQuickLockTemplates() {
+        String raw = prefs.getString("quick_lock_templates", "Time to sleep\nHomework time");
+        List<String> list = new ArrayList<>();
+        for (String line : raw.split("\n")) {
+            String t = line.trim();
+            if (!t.isEmpty()) list.add(t);
+        }
+        return list;
+    }
+
+    public void setQuickLockTemplates(List<String> templates) {
+        prefs.edit().putString("quick_lock_templates", String.join("\n", templates)).apply();
     }
 }

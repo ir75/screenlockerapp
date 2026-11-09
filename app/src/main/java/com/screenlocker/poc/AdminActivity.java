@@ -77,6 +77,14 @@ public class AdminActivity extends Activity {
             ScheduleEnforcer.enforceNow(this);
             refreshStatus();
         });
+        LinearLayout templatesRow = new LinearLayout(this);
+        for (String template : store.getQuickLockTemplates()) {
+            Button templateBtn = new Button(this);
+            templateBtn.setText(template);
+            templateBtn.setOnClickListener(v -> quickLockInput.setText(template));
+            templatesRow.addView(templateBtn);
+        }
+        root.addView(templatesRow);
         quickLockRow.addView(lockNow);
         quickLockRow.addView(unlock);
         root.addView(quickLockRow);
