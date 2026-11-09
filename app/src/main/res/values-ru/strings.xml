@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lock_header">ЗАБЛОКИРОВАНО</string>
+    <string name="lock_back_at">Вернёшься в %1$s</string>
+    <string name="lock_default_message">ЗАБЛОКИРОВАНО\nПриходи позже</string>
+    <string name="confirm_are_you_sure">Ты уверен?</string>
+    <string name="back_button">← Назад</string>
+    <string name="ok_button">ОК</string>
+    <string name="choose_action">Выбери действие</string>
+    <string name="reset_password_button">Сбросить пароль вебморды</string>
+    <string name="admin_panel_button">Админка</string>
+    <string name="new_web_password_label">Новый пароль вебморды:</string>
+    <string name="write_down_notice">Запиши его. На почту тоже отправим уведомление.</string>
+    <string name="done_button">Готово</string>
+</resources>

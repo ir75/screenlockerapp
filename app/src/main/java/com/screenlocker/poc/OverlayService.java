@@ -177,7 +177,7 @@ public class OverlayService extends Service {
         }
         TextView standard = textView(
                 standardMessage != null && !standardMessage.isEmpty()
-                        ? standardMessage : "LOCKED (PoC)\nПриходи завтра в 8 утра",
+                        ? standardMessage : Localization.tr(this, R.string.lock_default_message),
                 textColor, 24);
         standard.setTypeface(font);
         content.addView(standard);
@@ -272,10 +272,10 @@ public class OverlayService extends Service {
         root.removeAllViews();
         LinearLayout content = centeredColumn();
 
-        content.addView(textView("Are you sure?", Color.WHITE, 26));
+        content.addView(textView(Localization.tr(this, R.string.confirm_are_you_sure), Color.WHITE, 26));
 
         EditText input = new EditText(this);
-        input.setHint("type: yes / да / sim");
+        input.setHint(Localization.tr(this, R.string.confirm_hint));
         input.setTextColor(Color.WHITE);
         input.setHintTextColor(Color.GRAY);
         input.setWidth(600);
@@ -284,10 +284,10 @@ public class OverlayService extends Service {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         Button back = new Button(this);
-        back.setText("← Back");
+        back.setText(Localization.tr(this, R.string.back_button));
         back.setOnClickListener(v -> showLockContent());
         Button ok = new Button(this);
-        ok.setText("OK");
+        ok.setText(Localization.tr(this, R.string.ok_button));
         ok.setOnClickListener(v -> {
             String text = input.getText().toString().trim().toLowerCase();
             if (text.equals("yes") || text.equals("да") || text.equals("sim")) {
@@ -327,10 +327,10 @@ public class OverlayService extends Service {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         Button back = new Button(this);
-        back.setText("← Back");
+        back.setText(Localization.tr(this, R.string.back_button));
         back.setOnClickListener(v -> showLockContent());
         Button ok = new Button(this);
-        ok.setText("OK");
+        ok.setText(Localization.tr(this, R.string.ok_button));
         ok.setOnClickListener(v -> {
             String answerText = input.getText().toString().trim();
             boolean correct;
@@ -358,20 +358,20 @@ public class OverlayService extends Service {
     private void showResultButtons() {
         root.removeAllViews();
         LinearLayout content = centeredColumn();
-        content.addView(textView("Choose an action", Color.WHITE, 24));
+        content.addView(textView(Localization.tr(this, R.string.choose_action), Color.WHITE, 24));
 
         Button resetBtn = new Button(this);
-        resetBtn.setText("Reset web password");
+        resetBtn.setText(Localization.tr(this, R.string.reset_password_button));
         resetBtn.setOnClickListener(v -> showPasswordReset());
         content.addView(resetBtn);
 
         Button adminBtn = new Button(this);
-        adminBtn.setText("Admin panel");
+        adminBtn.setText(Localization.tr(this, R.string.admin_panel_button));
         adminBtn.setOnClickListener(v -> openAdminPanel());
         content.addView(adminBtn);
 
         Button back = new Button(this);
-        back.setText("← Back");
+        back.setText(Localization.tr(this, R.string.back_button));
         back.setOnClickListener(v -> showLockContent());
         content.addView(back);
     }
@@ -395,12 +395,12 @@ public class OverlayService extends Service {
 
         root.removeAllViews();
         LinearLayout content = centeredColumn();
-        content.addView(textView("New web password:", Color.WHITE, 22));
+        content.addView(textView(Localization.tr(this, R.string.new_web_password_label), Color.WHITE, 22));
         content.addView(textView(newPassword, Color.YELLOW, 32));
-        content.addView(textView("Write this down. An email notice is also being sent to you.",
+        content.addView(textView(Localization.tr(this, R.string.write_down_notice),
                 Color.LTGRAY, 14));
         Button done = new Button(this);
-        done.setText("Done");
+        done.setText(Localization.tr(this, R.string.done_button));
         done.setOnClickListener(v -> showLockContent());
         content.addView(done);
     }

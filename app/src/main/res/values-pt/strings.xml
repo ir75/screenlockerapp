@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lock_header">BLOQUEADO</string>
+    <string name="lock_back_at">De volta às %1$s</string>
+    <string name="lock_default_message">BLOQUEADO\nVolte mais tarde</string>
+    <string name="confirm_are_you_sure">Tem certeza?</string>
+    <string name="back_button">← Voltar</string>
+    <string name="ok_button">OK</string>
+    <string name="choose_action">Escolha uma ação</string>
+    <string name="reset_password_button">Redefinir senha da web</string>
+    <string name="admin_panel_button">Painel admin</string>
+    <string name="new_web_password_label">Nova senha da web:</string>
+    <string name="write_down_notice">Anote isso. Um aviso também será enviado por e-mail.</string>
+    <string name="done_button">Concluído</string>
+</resources>

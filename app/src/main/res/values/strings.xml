@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Lock screen (spec 3.7: this file is the English variant and also the
+         fallback for keys not overridden in values-ru/values-pt). -->
+    <string name="lock_header">LOCKED</string>
+    <string name="lock_back_at">Back at %1$s</string>
+    <string name="lock_default_message">LOCKED\nCome back later</string>
+    <string name="confirm_are_you_sure">Are you sure?</string>
+    <string name="confirm_hint">type: yes / да / sim</string>
+    <string name="back_button">← Back</string>
+    <string name="ok_button">OK</string>
+    <string name="choose_action">Choose an action</string>
+    <string name="reset_password_button">Reset web password</string>
+    <string name="admin_panel_button">Admin panel</string>
+    <string name="new_web_password_label">New web password:</string>
+    <string name="write_down_notice">Write this down. An email notice is also being sent to you.</string>
+    <string name="done_button">Done</string>
+</resources>

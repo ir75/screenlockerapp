@@ -31,7 +31,8 @@ public class ScheduleEnforcer {
 
         if (scheduleLocked || forced) {
             String forcedMessage = forced ? store.getQuickLockText() : null;
-            String standardMessage = "LOCKED\n" + describeUnlockTime(context);
+            String standardMessage = Localization.tr(context, R.string.lock_header)
+                    + "\n" + describeUnlockTime(context);
             Intent intent = new Intent(context, OverlayService.class);
             if (forcedMessage != null) intent.putExtra(OverlayService.EXTRA_FORCED_MESSAGE, forcedMessage);
             intent.putExtra(OverlayService.EXTRA_STANDARD_MESSAGE, standardMessage);
@@ -50,7 +51,7 @@ public class ScheduleEnforcer {
         long nextBoundary = ScheduleChecker.computeNextBoundaryMillis(context);
         String time = Instant.ofEpochMilli(nextBoundary).atZone(ZoneId.systemDefault())
                 .format(TIME_FMT);
-        return "Back at " + time;
+        return Localization.tr(context, R.string.lock_back_at, time);
     }
 
     public static void scheduleNextAlarm(Context context) {

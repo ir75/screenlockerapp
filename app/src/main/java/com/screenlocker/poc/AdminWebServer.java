@@ -103,6 +103,10 @@ public class AdminWebServer extends NanoHTTPD {
                     if (!authed) return redirect("/login");
                     if (method == Method.POST) return handleSaveTemplates(params);
                     break;
+                case "/language":
+                    if (!authed) return redirect("/login");
+                    if (method == Method.POST) return handleLanguage(params);
+                    break;
                 default:
                     break;
             }
@@ -127,6 +131,11 @@ public class AdminWebServer extends NanoHTTPD {
         String salt = PasswordUtil.randomSalt();
         store.setPassword(PasswordUtil.hash(password, salt), salt);
         Log.i(TAG, "Password set during initial setup");
+
+        String lang = params.get("lang");
+        if (lang != null && (lang.equals("ru") || lang.equals("en") || lang.equals("pt"))) {
+            store.setLockLanguage(lang);
+        }
 
         String email = params.get("email");
         String appPassword = params.get("app_password");
@@ -308,6 +317,15 @@ public class AdminWebServer extends NanoHTTPD {
         return redirect("/");
     }
 
+    private Response handleLanguage(Map<String, String> params) {
+        String lang = params.get("lang");
+        if (lang != null && (lang.equals("ru") || lang.equals("en") || lang.equals("pt"))) {
+            store.setLockLanguage(lang);
+            Log.i(TAG, "Lock screen language changed to " + lang);
+        }
+        return redirect("/");
+    }
+
     private Response handleQuickLockStop() {
         store.setForcedLock(false);
         ScheduleEnforcer.enforceNow(context);
@@ -342,6 +360,19 @@ public class AdminWebServer extends NanoHTTPD {
 
     private static final String[] FONT_VALUES = {"default", "sans", "serif", "monospace"};
     private static final String[] FONT_LABELS = {"Default", "Sans", "Serif", "Monospace"};
+
+    private static final String[] LANG_VALUES = {"ru", "en", "pt"};
+    private static final String[] LANG_LABELS = {"Russian", "English", "Portuguese"};
+
+    private static String languageOptionsHtml(String selected) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < LANG_VALUES.length; i++) {
+            sb.append("<option value='").append(LANG_VALUES[i]);
+            if (LANG_VALUES[i].equals(selected)) sb.append("' selected='selected");
+            sb.append("'>").append(LANG_LABELS[i]).append("</option>");
+        }
+        return sb.toString();
+    }
 
     private String templateOptionsHtml() {
         StringBuilder sb = new StringBuilder();
@@ -486,6 +517,12 @@ public class AdminWebServer extends NanoHTTPD {
                 + "<form method='POST' action='/setup'>"
                 + "<label>Password</label><input type='password' name='password' minlength='4' required>"
                 + "<label>Confirm password</label><input type='password' name='confirm' minlength='4' required>"
+                + "<label>Lock screen language</label>"
+                + "<select name='lang'>"
+                + "<option value='ru' selected='selected'>Russian</option>"
+                + "<option value='en'>English</option>"
+                + "<option value='pt'>Portuguese</option>"
+                + "</select>"
                 + "<hr style='margin:16px 0;border:none;border-top:1px solid #eee'>"
                 + "<p class='muted'>Optional but recommended: a Gmail account used only to send "
                 + "you recovery emails (lockout notices, recovery codes). Needs an "
@@ -585,6 +622,12 @@ public class AdminWebServer extends NanoHTTPD {
                 + colorToHex(store.getLockTextColor()) + "'>"
                 + "<label>Font</label><select name='font'>" + fontOptionsHtml(store.getLockFont()) + "</select>"
                 + "<button type='submit'>Save appearance</button>"
+                + "</form></div>"
+                + "<div class='card'>"
+                + "<h1>Lock screen language</h1>"
+                + "<form method='POST' action='/language'>"
+                + "<select name='lang'>" + languageOptionsHtml(store.getLockLanguage()) + "</select>"
+                + "<button type='submit'>Save language</button>"
                 + "</form></div>"
                 + "<div class='card'>"
                 + "<h1>Hand off to someone else</h1>"

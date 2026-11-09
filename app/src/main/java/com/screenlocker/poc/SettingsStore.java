@@ -284,4 +284,14 @@ public class SettingsStore {
     public void setQuickLockTemplates(List<String> templates) {
         prefs.edit().putString("quick_lock_templates", String.join("\n", templates)).apply();
     }
+
+    // ---- Lock screen language (spec 3.7): "ru" / "en" / "pt", manually chosen ----
+
+    public String getLockLanguage() {
+        return prefs.getString("lock_language", "ru");
+    }
+
+    public void setLockLanguage(String lang) {
+        prefs.edit().putString("lock_language", lang).apply();
+    }
 }
