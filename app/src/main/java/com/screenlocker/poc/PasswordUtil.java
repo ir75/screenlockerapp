@@ -21,6 +21,15 @@ public class PasswordUtil {
         return Base64.encodeToString(salt, Base64.NO_WRAP);
     }
 
+    /** Human-typeable random password — no ambiguous characters (0/O, 1/l/I). */
+    public static String randomPassword() {
+        String chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+        SecureRandom rnd = new SecureRandom();
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 10; i++) sb.append(chars.charAt(rnd.nextInt(chars.length())));
+        return sb.toString();
+    }
+
     public static String hash(String password, String saltB64) {
         try {
             byte[] salt = Base64.decode(saltB64, Base64.NO_WRAP);

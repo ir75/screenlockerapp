@@ -333,23 +333,27 @@ public class OverlayService extends Service {
 
     private void showPasswordReset() {
         SettingsStore store = new SettingsStore(this);
-        String newPassword = randomPassword();
+        String newPassword = PasswordUtil.randomPassword();
         String salt = PasswordUtil.randomSalt();
         store.setPassword(PasswordUtil.hash(newPassword, salt), salt);
         store.clearSession();
         store.resetLockout();
-        // TODO: SMTP not implemented yet (SPEC.md 5) — should email this to the
-        // parent immediately (or queued until connectivity returns). Logging as
-        // a stand-in for now, same as the web login lockout notice.
-        Log.w(TAG, "Password reset via recovery flow — new password=\"" + newPassword
-                + "\" (email notification not implemented yet)");
+        Log.w(TAG, "Password reset via recovery flow (math challenge passed on-device)");
+        EmailSender.sendAsync(this, "Web admin password was reset",
+                "Someone reset the web admin password directly on the tablet "
+                        + "(gear icon + hidden gesture + math challenge). "
+                        + "The new password is:\n\n" + newPassword
+                        + "\n\nIf this wasn't you, note that whoever did this now has full "
+                        + "access to this app's web admin panel.",
+                (success, error) -> Log.i(TAG, "Password reset email: "
+                        + (success ? "sent" : "failed (" + error + ")")));
 
         root.removeAllViews();
         LinearLayout content = centeredColumn();
         content.addView(textView("New web password:", Color.WHITE, 22));
         content.addView(textView(newPassword, Color.YELLOW, 32));
-        content.addView(textView("Write this down. It is also meant to be emailed to you\n"
-                + "(not implemented yet in this PoC).", Color.LTGRAY, 14));
+        content.addView(textView("Write this down. An email notice is also being sent to you.",
+                Color.LTGRAY, 14));
         Button done = new Button(this);
         done.setText("Done");
         done.setOnClickListener(v -> showLockContent());
@@ -363,14 +367,6 @@ public class OverlayService extends Service {
         startActivity(intent);
         // AdminActivity calls ScheduleEnforcer.enforceNow() on close, which
         // restarts this service (re-adding the overlay) if still needed.
-    }
-
-    private static String randomPassword() {
-        String chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
-        SecureRandom rnd = new SecureRandom();
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < 10; i++) sb.append(chars.charAt(rnd.nextInt(chars.length())));
-        return sb.toString();
     }
 
     // ---- View helpers ----

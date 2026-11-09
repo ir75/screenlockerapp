@@ -176,4 +176,70 @@ public class SettingsStore {
     public void setMathLockoutUntil(long millis) {
         prefs.edit().putLong("math_lockout_until", millis).apply();
     }
+
+    // ---- Email / SMTP (spec 5: Gmail account + app password, sends to self) ----
+
+    public String getRecoveryEmail() {
+        return prefs.getString("recovery_email", null);
+    }
+
+    public String getGmailAppPassword() {
+        return prefs.getString("gmail_app_password", null);
+    }
+
+    public void setEmailCredentials(String email, String appPassword) {
+        prefs.edit()
+                .putString("recovery_email", email)
+                .putString("gmail_app_password", appPassword)
+                .apply();
+    }
+
+    public boolean isEmailConfigured() {
+        return getRecoveryEmail() != null && getGmailAppPassword() != null;
+    }
+
+    // ---- 4-digit email recovery code (spec 4.1) ----
+
+    public String getEmailCode() {
+        return prefs.getString("email_code", null);
+    }
+
+    public long getEmailCodeExpiry() {
+        return prefs.getLong("email_code_expiry", 0);
+    }
+
+    public int getEmailCodeAttempts() {
+        return prefs.getInt("email_code_attempts", 0);
+    }
+
+    public long getEmailCodeLastSent() {
+        return prefs.getLong("email_code_last_sent", 0);
+    }
+
+    public void setEmailCode(String code, long expiryMillis) {
+        prefs.edit()
+                .putString("email_code", code)
+                .putLong("email_code_expiry", expiryMillis)
+                .putInt("email_code_attempts", 0)
+                .putLong("email_code_last_sent", System.currentTimeMillis())
+                .apply();
+    }
+
+    public void setEmailCodeAttempts(int n) {
+        prefs.edit().putInt("email_code_attempts", n).apply();
+    }
+
+    public void clearEmailCode() {
+        prefs.edit().remove("email_code").putLong("email_code_expiry", 0).apply();
+    }
+
+    // ---- Secret recovery password, offline-delivered via email (spec 4.2) ----
+
+    public String getSecretRecoveryPassword() {
+        return prefs.getString("secret_recovery_password", null);
+    }
+
+    public void setSecretRecoveryPassword(String password) {
+        prefs.edit().putString("secret_recovery_password", password).apply();
+    }
 }

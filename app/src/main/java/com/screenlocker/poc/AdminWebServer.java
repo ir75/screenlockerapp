@@ -54,6 +54,14 @@ public class AdminWebServer extends NanoHTTPD {
                     if (method == Method.POST) return handleLogin(params);
                     if (authed) return redirect("/");
                     return page(loginPageHtml(null));
+                case "/forgot-password":
+                    return page(forgotPasswordHtml(null, null));
+                case "/forgot-password/request-code":
+                    if (method == Method.POST) return handleRequestCode();
+                    break;
+                case "/forgot-password/reset":
+                    if (method == Method.POST) return handleForgotPasswordReset(params);
+                    break;
                 case "/logout":
                     store.clearSession();
                     return redirectClearingCookie("/login");
@@ -109,7 +117,27 @@ public class AdminWebServer extends NanoHTTPD {
         String salt = PasswordUtil.randomSalt();
         store.setPassword(PasswordUtil.hash(password, salt), salt);
         Log.i(TAG, "Password set during initial setup");
+
+        String email = params.get("email");
+        String appPassword = params.get("app_password");
+        if (email != null && !email.trim().isEmpty() && appPassword != null && !appPassword.trim().isEmpty()) {
+            store.setEmailCredentials(email.trim(), appPassword.trim());
+            sendInitialSecretRecoveryPassword();
+        }
         return redirect("/login");
+    }
+
+    /** Spec 4.2: first time an email is configured, immediately email a secret recovery password. */
+    private void sendInitialSecretRecoveryPassword() {
+        String secret = PasswordUtil.randomPassword();
+        store.setSecretRecoveryPassword(secret);
+        EmailSender.sendAsync(context, "Your secret recovery password",
+                "Save this somewhere safe. If you ever forget the web admin password and can't "
+                        + "receive a 4-digit code by email, enter this on the login page's "
+                        + "\"Forgot password\" form instead:\n\n" + secret
+                        + "\n\nIt is single-use — a new one is generated and emailed each time you use it.",
+                (success, error) -> Log.i(TAG, "Initial secret recovery password email: "
+                        + (success ? "sent" : "failed (" + error + ")")));
     }
 
     // ---- Login / lockout ----
@@ -141,15 +169,101 @@ public class AdminWebServer extends NanoHTTPD {
             long durationMs = (stage <= 3 ? 5 : 30) * 60 * 1000L;
             store.setLockout(now + durationMs, stage);
             store.setFailedAttempts(0);
-            // TODO: SMTP not implemented yet (spec 5) — this should email the
-            // parent a break-in-attempt notice. Logging as a stand-in for now.
-            Log.w(TAG, "LOCKOUT stage=" + stage + " duration=" + (durationMs / 60000) + "min "
-                    + "(email notification not implemented yet — see SPEC.md)");
+            Log.w(TAG, "LOCKOUT stage=" + stage + " duration=" + (durationMs / 60000) + "min");
+            EmailSender.sendAsync(context, "Suspicious login attempts on the web admin panel",
+                    "5 wrong password attempts in a row were just made on the Screen Locker web "
+                            + "admin panel. Login is now locked for " + (durationMs / 60000) + " minutes.\n\n"
+                            + "If this wasn't you, someone on your home network may be trying to "
+                            + "guess the password.",
+                    (success, error) -> Log.i(TAG, "Lockout email: "
+                            + (success ? "sent" : "failed (" + error + ")")));
             long remainingSec = durationMs / 1000;
             return page(loginPageHtml("Too many failed attempts. Locked for " + (durationMs / 60000) + " minutes."));
         }
         store.setFailedAttempts(attempts);
         return page(loginPageHtml("Wrong password (" + attempts + "/" + MAX_ATTEMPTS_BEFORE_LOCKOUT + " attempts)."));
+    }
+
+    // ---- Forgot password (spec 4.1 4-digit code + spec 4.2 secret password) ----
+
+    private static final long EMAIL_CODE_TTL_MS = 15 * 60_000L;
+    private static final long EMAIL_CODE_RESEND_COOLDOWN_MS = 2 * 60_000L;
+    private static final int MAX_EMAIL_CODE_ATTEMPTS = 5;
+
+    private Response handleRequestCode() {
+        if (!store.isEmailConfigured()) {
+            return page(forgotPasswordHtml("Email isn't configured for this tablet — ask whoever "
+                    + "set it up, or use the on-device recovery (gear icon on the lock screen).", null));
+        }
+        long sinceLast = System.currentTimeMillis() - store.getEmailCodeLastSent();
+        if (sinceLast < EMAIL_CODE_RESEND_COOLDOWN_MS) {
+            long waitSec = (EMAIL_CODE_RESEND_COOLDOWN_MS - sinceLast) / 1000;
+            return page(forgotPasswordHtml("Please wait " + waitSec + "s before requesting another code.", null));
+        }
+        String code = String.format("%04d", new SecureRandom().nextInt(10000));
+        store.setEmailCode(code, System.currentTimeMillis() + EMAIL_CODE_TTL_MS);
+        EmailSender.sendAsync(context, "Your recovery code",
+                "Your 4-digit code to reset the web admin password is:\n\n" + code
+                        + "\n\nIt expires in 15 minutes and allows 5 attempts.",
+                (success, error) -> Log.i(TAG, "Recovery code email: "
+                        + (success ? "sent" : "failed (" + error + ")")));
+        return page(forgotPasswordHtml(null, "Code sent — check your email. It expires in 15 minutes."));
+    }
+
+    private Response handleForgotPasswordReset(Map<String, String> params) {
+        String token = params.getOrDefault("token", "").trim();
+        String newPassword = params.get("new_password");
+        String confirm = params.get("confirm");
+
+        if (newPassword == null || newPassword.length() < 4) {
+            return page(forgotPasswordHtml("New password must be at least 4 characters.", null));
+        }
+        if (!newPassword.equals(confirm)) {
+            return page(forgotPasswordHtml("Passwords do not match.", null));
+        }
+
+        boolean viaSecret = store.getSecretRecoveryPassword() != null
+                && token.equals(store.getSecretRecoveryPassword());
+        boolean viaCode = false;
+        if (!viaSecret) {
+            String code = store.getEmailCode();
+            long expiry = store.getEmailCodeExpiry();
+            if (code != null && System.currentTimeMillis() < expiry) {
+                if (token.equals(code)) {
+                    viaCode = true;
+                } else {
+                    int attempts = store.getEmailCodeAttempts() + 1;
+                    if (attempts >= MAX_EMAIL_CODE_ATTEMPTS) {
+                        store.clearEmailCode();
+                        return page(forgotPasswordHtml("Too many wrong codes — request a new one.", null));
+                    }
+                    store.setEmailCodeAttempts(attempts);
+                }
+            }
+        }
+
+        if (!viaSecret && !viaCode) {
+            return page(forgotPasswordHtml("That code/password is wrong or expired.", null));
+        }
+
+        String salt = PasswordUtil.randomSalt();
+        store.setPassword(PasswordUtil.hash(newPassword, salt), salt);
+        store.clearSession();
+        store.resetLockout();
+        store.clearEmailCode();
+        Log.i(TAG, "Password reset via " + (viaSecret ? "secret recovery password" : "4-digit email code"));
+
+        if (viaSecret) {
+            // Single-use (spec 4.2): regenerate and re-send immediately.
+            sendInitialSecretRecoveryPassword();
+        }
+        EmailSender.sendAsync(context, "Web admin password was reset",
+                "The web admin password was just reset via the \"Forgot password\" page, using "
+                        + (viaSecret ? "your secret recovery password" : "a 4-digit email code") + ".",
+                (success, error) -> Log.i(TAG, "Password reset confirmation email: "
+                        + (success ? "sent" : "failed (" + error + ")")));
+
+        return redirect("/login");
     }
 
     private boolean isAuthed(IHTTPSession session) {
@@ -302,8 +416,36 @@ public class AdminWebServer extends NanoHTTPD {
                 + "<form method='POST' action='/setup'>"
                 + "<label>Password</label><input type='password' name='password' minlength='4' required>"
                 + "<label>Confirm password</label><input type='password' name='confirm' minlength='4' required>"
-                + "<button type='submit'>Set password</button>"
+                + "<hr style='margin:16px 0;border:none;border-top:1px solid #eee'>"
+                + "<p class='muted'>Optional but recommended: a Gmail account used only to send "
+                + "you recovery emails (lockout notices, recovery codes). Needs an "
+                + "<a href='https://myaccount.google.com/apppasswords' target='_blank'>app password</a>, "
+                + "not your normal Gmail password.</p>"
+                + "<label>Gmail address</label><input type='text' name='email' placeholder='you@gmail.com'>"
+                + "<label>Gmail app password</label><input type='password' name='app_password' placeholder='16-character app password'>"
+                + "<button type='submit'>Finish setup</button>"
                 + "</form></div>");
+    }
+
+    private static String forgotPasswordHtml(String error, String notice) {
+        String errHtml = error != null ? "<div class='error'>" + error + "</div>" : "";
+        String noticeHtml = notice != null ? "<p class='muted'>" + notice + "</p>" : "";
+        return layout("Screen Locker — Forgot password", "<div class='card'>"
+                + "<h1>Forgot password</h1>"
+                + errHtml + noticeHtml
+                + "<form method='POST' action='/forgot-password/request-code'>"
+                + "<button type='submit'>Email me a 4-digit code</button>"
+                + "</form>"
+                + "<hr style='margin:16px 0;border:none;border-top:1px solid #eee'>"
+                + "<form method='POST' action='/forgot-password/reset'>"
+                + "<label>4-digit code, or your secret recovery password</label>"
+                + "<input type='text' name='token' required>"
+                + "<label>New password</label><input type='password' name='new_password' minlength='4' required>"
+                + "<label>Confirm new password</label><input type='password' name='confirm' minlength='4' required>"
+                + "<button type='submit'>Reset password</button>"
+                + "</form>"
+                + "<p class='muted' style='margin-top:10px'><a href='/login'>&larr; Back to login</a></p>"
+                + "</div>");
     }
 
     private static String loginPageHtml(String error) {
@@ -314,7 +456,9 @@ public class AdminWebServer extends NanoHTTPD {
                 + "<form method='POST' action='/login'>"
                 + "<label>Password</label><input type='password' name='password' autofocus required>"
                 + "<button type='submit'>Log in</button>"
-                + "</form></div>");
+                + "</form>"
+                + "<p class='muted' style='margin-top:10px'><a href='/forgot-password'>Forgot password?</a></p>"
+                + "</div>");
     }
 
     private String dashboardHtml() {
