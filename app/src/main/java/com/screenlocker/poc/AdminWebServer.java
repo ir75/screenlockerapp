@@ -601,9 +601,19 @@ public class AdminWebServer extends NanoHTTPD {
     private String dashboardHtml() {
         String quickLockText = escapeHtml(store.getQuickLockText());
         boolean disabled = store.isDisabledAll();
+        boolean currentlyLocked = !disabled
+                && (ScheduleChecker.isLockedNow(context) || store.isForcedLock());
+        long bonusUntil = store.getBonusUntil();
+        String bonusLine = bonusUntil > System.currentTimeMillis()
+                ? "Bonus time until " + java.time.Instant.ofEpochMilli(bonusUntil)
+                        .atZone(java.time.ZoneId.systemDefault())
+                        .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+                : "No bonus time active";
         return layout("Screen Locker — Dashboard", "<div class='card'>"
                 + "<h1>Screen Locker</h1>"
-                + "<p class='muted'>Status: " + (disabled ? "all restrictions DISABLED" : "active") + "</p>"
+                + "<p class='muted'>Restrictions: " + (disabled ? "all DISABLED" : "active") + "</p>"
+                + "<p class='muted'>Currently locked: " + (currentlyLocked ? "yes" : "no") + "</p>"
+                + "<p class='muted'>" + bonusLine + "</p>"
                 + "<form method='POST' action='/logout'><button type='submit'>Log out</button></form>"
                 + "</div>"
                 + "<div class='card'>"
