@@ -3,6 +3,9 @@ package com.screenlocker.poc;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import org.json.JSONArray;
+import org.json.JSONException;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -303,5 +306,19 @@ public class SettingsStore {
 
     public void setChildAge(int age) {
         prefs.edit().putInt("child_age", age).apply();
+    }
+
+    // ---- Pending email queue (spec 4.1-4.3: retry once connectivity returns) ----
+
+    public JSONArray getPendingEmails() {
+        try {
+            return new JSONArray(prefs.getString("pending_emails", "[]"));
+        } catch (JSONException e) {
+            return new JSONArray();
+        }
+    }
+
+    public void setPendingEmails(JSONArray emails) {
+        prefs.edit().putString("pending_emails", emails.toString()).apply();
     }
 }

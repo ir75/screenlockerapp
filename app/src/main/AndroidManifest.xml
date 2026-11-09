@@ -73,5 +73,9 @@
             android:name=".ScheduleAlarmReceiver"
             android:exported="false" />
 
+        <receiver
+            android:name=".EmailRetryReceiver"
+            android:exported="false" />
+
     </application>
 </manifest>

@@ -3,6 +3,10 @@ package com.screenlocker.poc;
 import android.content.Context;
 import android.util.Log;
 
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
 import java.util.Properties;
 
 import javax.mail.Message;
@@ -18,6 +22,9 @@ import javax.mail.internet.MimeMessage;
  * always to that same address (spec 5: "email + app password", no third
  * party service, no cost, no keys baked into the APK). Always runs off the
  * main thread — network I/O is forbidden there.
+ *
+ * Spec 4.1-4.3: deliver immediately if there's internet, otherwise queue and
+ * retry once connectivity returns (EmailRetryScheduler/EmailRetryReceiver).
  */
 public class EmailSender {
     private static final String TAG = "EmailSender";
@@ -43,10 +50,64 @@ public class EmailSender {
                 Log.i(TAG, "Email sent: " + subject);
                 if (callback != null) callback.onResult(true, null);
             } catch (Exception e) {
-                Log.e(TAG, "Failed to send email: " + subject, e);
+                Log.w(TAG, "Failed to send email, queuing for retry: " + subject, e);
+                enqueue(context, subject, body);
+                EmailRetryScheduler.scheduleRetry(context);
                 if (callback != null) callback.onResult(false, e.getMessage());
             }
         }, "EmailSender").start();
+    }
+
+    private static void enqueue(Context context, String subject, String body) {
+        SettingsStore store = new SettingsStore(context);
+        JSONArray pending = store.getPendingEmails();
+        try {
+            JSONObject item = new JSONObject();
+            item.put("subject", subject);
+            item.put("body", body);
+            pending.put(item);
+            store.setPendingEmails(pending);
+        } catch (JSONException e) {
+            Log.e(TAG, "Failed to enqueue pending email", e);
+        }
+    }
+
+    /**
+     * Attempts to send every queued email. Returns true if the queue is now
+     * empty (nothing left to retry) — called off the main thread only.
+     */
+    static boolean flushPending(Context context) {
+        SettingsStore store = new SettingsStore(context);
+        JSONArray pending = store.getPendingEmails();
+        if (pending.length() == 0) return true;
+
+        String email = store.getRecoveryEmail();
+        String appPassword = store.getGmailAppPassword();
+        if (email == null || appPassword == null) {
+            // Nothing sensible to retry against — drop the queue rather than retry forever.
+            store.setPendingEmails(new JSONArray());
+            return true;
+        }
+
+        JSONArray stillPending = new JSONArray();
+        for (int i = 0; i < pending.length(); i++) {
+            try {
+                JSONObject item = pending.getJSONObject(i);
+                String subject = item.getString("subject");
+                String body = item.getString("body");
+                try {
+                    send(email, appPassword, subject, body);
+                    Log.i(TAG, "Queued email sent on retry: " + subject);
+                } catch (Exception e) {
+                    Log.w(TAG, "Retry failed, keeping queued: " + subject, e);
+                    stillPending.put(item);
+                }
+            } catch (JSONException e) {
+                Log.e(TAG, "Dropping malformed queued email entry", e);
+            }
+        }
+        store.setPendingEmails(stillPending);
+        return stillPending.length() == 0;
     }
 
     private static void send(String email, String appPassword, String subject, String body)
