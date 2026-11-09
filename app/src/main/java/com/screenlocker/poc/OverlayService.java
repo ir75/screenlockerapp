@@ -13,33 +13,52 @@ import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
 import android.os.Build;
 import android.os.IBinder;
+import android.text.InputType;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import java.security.SecureRandom;
+import java.util.ArrayList;
 import java.util.List;
 
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
 
+/**
+ * Lock screen overlay + the hidden recovery/local-admin flow (spec 4.3):
+ * gear icon + 7 taps on the web address (8 taps / 15s) -> "Are you sure?"
+ * -> multiplication challenge -> Reset Password / Admin.
+ */
 public class OverlayService extends Service {
     private static final String TAG = "OverlayService";
     private static final String CHANNEL_ID = "overlay_channel";
 
-    /** Optional custom message for a forced/quick lock (spec 3.3 + 3.4). */
     public static final String EXTRA_FORCED_MESSAGE = "forced_message";
-    /** Optional dynamic "locked until X" text computed from the schedule (spec 3.4 #2). */
     public static final String EXTRA_STANDARD_MESSAGE = "standard_message";
 
+    private static final int TAPS_REQUIRED = 8;
+    private static final long TAP_WINDOW_MS = 15_000;
+    private static final long MATH_LOCKOUT_MS = 5 * 60_000;
+
     private WindowManager windowManager;
-    private LinearLayout overlayView;
+    private FrameLayout root;
     private AudioManager audioManager;
     private AudioFocusRequest focusRequest;
     private int savedMusicVolume = -1;
+
+    private String forcedMessage;
+    private String standardMessage;
+
+    private final List<Long> tapTimestamps = new ArrayList<>();
+    private TextView addressLabel;
+    private int mathAnswer;
 
     @Override
     public void onCreate() {
@@ -53,9 +72,9 @@ public class OverlayService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        String forcedMessage = intent != null ? intent.getStringExtra(EXTRA_FORCED_MESSAGE) : null;
-        String standardMessage = intent != null ? intent.getStringExtra(EXTRA_STANDARD_MESSAGE) : null;
-        showOverlay(forcedMessage, standardMessage);
+        forcedMessage = intent != null ? intent.getStringExtra(EXTRA_FORCED_MESSAGE) : null;
+        standardMessage = intent != null ? intent.getStringExtra(EXTRA_STANDARD_MESSAGE) : null;
+        showOverlay();
         return START_NOT_STICKY;
     }
 
@@ -90,10 +109,11 @@ public class OverlayService extends Service {
                 .build();
     }
 
-    private void showOverlay(String forcedMessage, String standardMessage) {
-        windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
+    // ---- Window management ----
 
-        if (overlayView != null) {
+    private void showOverlay() {
+        windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
+        if (root != null) {
             removeOverlay();
         }
 
@@ -109,44 +129,272 @@ public class OverlayService extends Service {
                 android.graphics.PixelFormat.TRANSLUCENT);
         params.gravity = Gravity.CENTER;
 
-        overlayView = new LinearLayout(this);
-        overlayView.setOrientation(LinearLayout.VERTICAL);
-        overlayView.setGravity(Gravity.CENTER);
-        overlayView.setBackgroundColor(Color.BLACK);
+        root = new FrameLayout(this);
+        root.setBackgroundColor(Color.BLACK);
+        showLockContent();
 
-        if (forcedMessage != null && !forcedMessage.trim().isEmpty()) {
-            TextView forcedText = new TextView(this);
-            forcedText.setText(forcedMessage);
-            forcedText.setTextColor(Color.YELLOW);
-            forcedText.setTextSize(28);
-            forcedText.setGravity(Gravity.CENTER);
-            overlayView.addView(forcedText);
-        }
-
-        TextView text = new TextView(this);
-        text.setText(standardMessage != null && !standardMessage.isEmpty()
-                ? standardMessage : "LOCKED (PoC)\nПриходи завтра в 8 утра");
-        text.setTextColor(Color.WHITE);
-        text.setTextSize(24);
-        text.setGravity(Gravity.CENTER);
-        overlayView.addView(text);
-
-        Button closeButton = new Button(this);
-        closeButton.setText("Close overlay (PoC exit)");
-        closeButton.setOnClickListener(v -> stopSelf());
-        overlayView.addView(closeButton);
-
-        windowManager.addView(overlayView, params);
+        windowManager.addView(root, params);
         applyImmersiveMode();
         Log.i(TAG, "Overlay added, type=" + type + ", forcedMessage=" + forcedMessage);
     }
 
-    private void removeOverlay() {
-        if (windowManager != null && overlayView != null) {
-            windowManager.removeView(overlayView);
-            overlayView = null;
+    void removeOverlay() {
+        if (windowManager != null && root != null) {
+            windowManager.removeView(root);
+            root = null;
         }
     }
+
+    // ---- Screen: normal lock content + gear ----
+
+    private void showLockContent() {
+        root.removeAllViews();
+        tapTimestamps.clear();
+
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setGravity(Gravity.CENTER);
+        FrameLayout.LayoutParams contentParams = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        root.addView(content, contentParams);
+
+        if (forcedMessage != null && !forcedMessage.trim().isEmpty()) {
+            content.addView(textView(forcedMessage, Color.YELLOW, 28));
+        }
+        content.addView(textView(
+                standardMessage != null && !standardMessage.isEmpty()
+                        ? standardMessage : "LOCKED (PoC)\nПриходи завтра в 8 утра",
+                Color.WHITE, 24));
+
+        Button closeButton = new Button(this);
+        closeButton.setText("Close overlay (PoC exit)");
+        closeButton.setOnClickListener(v -> stopSelf());
+        content.addView(closeButton);
+
+        // Gear icon, bottom-right (spec 3.4).
+        TextView gear = new TextView(this);
+        gear.setText("⚙");
+        gear.setTextColor(Color.WHITE);
+        gear.setTextSize(26);
+        gear.setPadding(32, 32, 32, 32);
+        FrameLayout.LayoutParams gearParams = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.END);
+        root.addView(gear, gearParams);
+
+        addressLabel = new TextView(this);
+        String addr = WebServerService.getBoundAddress();
+        addressLabel.setText(addr != null ? "http://" + addr : "Web server: off");
+        addressLabel.setTextColor(Color.LTGRAY);
+        addressLabel.setTextSize(14);
+        addressLabel.setPadding(16, 16, 16, 16);
+        addressLabel.setVisibility(View.GONE);
+        FrameLayout.LayoutParams addrParams = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.END);
+        addrParams.bottomMargin = 90;
+        root.addView(addressLabel, addrParams);
+
+        gear.setOnClickListener(v -> {
+            addressLabel.setVisibility(View.VISIBLE);
+            onHiddenTap();
+        });
+        addressLabel.setOnClickListener(v -> onHiddenTap());
+    }
+
+    private void onHiddenTap() {
+        SettingsStore store = new SettingsStore(this);
+        long now = System.currentTimeMillis();
+        if (now < store.getMathLockoutUntil()) {
+            // Locked out from a previous wrong math answer — ignore entirely,
+            // no feedback (spec 4.3: must restart from scratch after timeout anyway).
+            return;
+        }
+
+        tapTimestamps.add(now);
+        tapTimestamps.removeIf(t -> now - t > TAP_WINDOW_MS);
+        Log.d(TAG, "onHiddenTap: count=" + tapTimestamps.size());
+
+        if (tapTimestamps.size() >= TAPS_REQUIRED) {
+            tapTimestamps.clear();
+            showConfirmDialog();
+        }
+    }
+
+    // ---- Screen: "Are you sure?" ----
+
+    private void showConfirmDialog() {
+        root.removeAllViews();
+        LinearLayout content = centeredColumn();
+
+        content.addView(textView("Are you sure?", Color.WHITE, 26));
+
+        EditText input = new EditText(this);
+        input.setHint("type: yes / да / sim");
+        input.setTextColor(Color.WHITE);
+        input.setHintTextColor(Color.GRAY);
+        input.setWidth(600);
+        content.addView(input);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        Button back = new Button(this);
+        back.setText("← Back");
+        back.setOnClickListener(v -> showLockContent());
+        Button ok = new Button(this);
+        ok.setText("OK");
+        ok.setOnClickListener(v -> {
+            String text = input.getText().toString().trim().toLowerCase();
+            if (text.equals("yes") || text.equals("да") || text.equals("sim")) {
+                showMathChallenge();
+            } else {
+                // Wrong text: just closes, no penalty (spec 4.3).
+                showLockContent();
+            }
+        });
+        row.addView(back);
+        row.addView(ok);
+        content.addView(row);
+    }
+
+    // ---- Screen: multiplication challenge ----
+
+    private void showMathChallenge() {
+        root.removeAllViews();
+        LinearLayout content = centeredColumn();
+
+        SecureRandom rnd = new SecureRandom();
+        // TODO: difficulty should scale with the child's age, configured during
+        // setup (spec 4.3) — not wired up yet, hardcoded to a fixed range.
+        int a = 4 + rnd.nextInt(8); // 4..11
+        int b = 4 + rnd.nextInt(8);
+        mathAnswer = a * b;
+
+        content.addView(textView(a + " × " + b + " = ?", Color.WHITE, 30));
+
+        EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_NUMBER);
+        input.setTextColor(Color.WHITE);
+        input.setWidth(300);
+        input.setGravity(Gravity.CENTER);
+        content.addView(input);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        Button back = new Button(this);
+        back.setText("← Back");
+        back.setOnClickListener(v -> showLockContent());
+        Button ok = new Button(this);
+        ok.setText("OK");
+        ok.setOnClickListener(v -> {
+            String answerText = input.getText().toString().trim();
+            boolean correct;
+            try {
+                correct = Integer.parseInt(answerText) == mathAnswer;
+            } catch (NumberFormatException e) {
+                correct = false;
+            }
+            if (correct) {
+                showResultButtons();
+            } else {
+                SettingsStore store = new SettingsStore(OverlayService.this);
+                store.setMathLockoutUntil(System.currentTimeMillis() + MATH_LOCKOUT_MS);
+                Log.w(TAG, "Wrong math answer — 5 minute lockout on the recovery flow");
+                showLockContent();
+            }
+        });
+        row.addView(back);
+        row.addView(ok);
+        content.addView(row);
+    }
+
+    // ---- Screen: Reset Password / Admin ----
+
+    private void showResultButtons() {
+        root.removeAllViews();
+        LinearLayout content = centeredColumn();
+        content.addView(textView("Choose an action", Color.WHITE, 24));
+
+        Button resetBtn = new Button(this);
+        resetBtn.setText("Reset web password");
+        resetBtn.setOnClickListener(v -> showPasswordReset());
+        content.addView(resetBtn);
+
+        Button adminBtn = new Button(this);
+        adminBtn.setText("Admin panel");
+        adminBtn.setOnClickListener(v -> openAdminPanel());
+        content.addView(adminBtn);
+
+        Button back = new Button(this);
+        back.setText("← Back");
+        back.setOnClickListener(v -> showLockContent());
+        content.addView(back);
+    }
+
+    private void showPasswordReset() {
+        SettingsStore store = new SettingsStore(this);
+        String newPassword = randomPassword();
+        String salt = PasswordUtil.randomSalt();
+        store.setPassword(PasswordUtil.hash(newPassword, salt), salt);
+        store.clearSession();
+        store.resetLockout();
+        // TODO: SMTP not implemented yet (SPEC.md 5) — should email this to the
+        // parent immediately (or queued until connectivity returns). Logging as
+        // a stand-in for now, same as the web login lockout notice.
+        Log.w(TAG, "Password reset via recovery flow — new password=\"" + newPassword
+                + "\" (email notification not implemented yet)");
+
+        root.removeAllViews();
+        LinearLayout content = centeredColumn();
+        content.addView(textView("New web password:", Color.WHITE, 22));
+        content.addView(textView(newPassword, Color.YELLOW, 32));
+        content.addView(textView("Write this down. It is also meant to be emailed to you\n"
+                + "(not implemented yet in this PoC).", Color.LTGRAY, 14));
+        Button done = new Button(this);
+        done.setText("Done");
+        done.setOnClickListener(v -> showLockContent());
+        content.addView(done);
+    }
+
+    private void openAdminPanel() {
+        removeOverlay();
+        Intent intent = new Intent(this, AdminActivity.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(intent);
+        // AdminActivity calls ScheduleEnforcer.enforceNow() on close, which
+        // restarts this service (re-adding the overlay) if still needed.
+    }
+
+    private static String randomPassword() {
+        String chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+        SecureRandom rnd = new SecureRandom();
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 10; i++) sb.append(chars.charAt(rnd.nextInt(chars.length())));
+        return sb.toString();
+    }
+
+    // ---- View helpers ----
+
+    private LinearLayout centeredColumn() {
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setGravity(Gravity.CENTER);
+        FrameLayout.LayoutParams contentParams = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        root.addView(content, contentParams);
+        return content;
+    }
+
+    private TextView textView(String text, int color, float size) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextColor(color);
+        tv.setTextSize(size);
+        tv.setGravity(Gravity.CENTER);
+        return tv;
+    }
+
+    // ---- Audio / media (unchanged from earlier PoC rounds) ----
 
     private void requestExclusiveAudioFocus() {
         audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
@@ -187,13 +435,6 @@ public class OverlayService extends Service {
         }
     }
 
-    /**
-     * Pauses whatever is playing system-wide via MediaSession transport controls —
-     * the same mechanism behind the shade's play/pause card and Bluetooth remote
-     * buttons. Requires the user to have granted Notification access to
-     * MediaListenerService (Settings > Apps > Special access > Notification access);
-     * without it getActiveSessions() throws SecurityException.
-     */
     private void pauseActiveMediaSessions() {
         try {
             MediaSessionManager msm = (MediaSessionManager) getSystemService(MEDIA_SESSION_SERVICE);
@@ -210,16 +451,16 @@ public class OverlayService extends Service {
     }
 
     private void applyImmersiveMode() {
-        overlayView.setSystemUiVisibility(
+        root.setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                         | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
                         | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                         | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                         | View.SYSTEM_UI_FLAG_FULLSCREEN
                         | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
-        overlayView.setOnSystemUiVisibilityChangeListener(visibility -> {
-            if ((visibility & View.SYSTEM_UI_FLAG_HIDE_NAVIGATION) == 0) {
-                overlayView.setSystemUiVisibility(
+        root.setOnSystemUiVisibilityChangeListener(visibility -> {
+            if (root != null && (visibility & View.SYSTEM_UI_FLAG_HIDE_NAVIGATION) == 0) {
+                root.setSystemUiVisibility(
                         View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
                                 | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN

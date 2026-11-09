@@ -166,4 +166,14 @@ public class SettingsStore {
     public void setForcedLock(boolean forced) {
         prefs.edit().putBoolean("forced_lock", forced).apply();
     }
+
+    // ---- Recovery flow (spec 4.3) ----
+
+    public long getMathLockoutUntil() {
+        return prefs.getLong("math_lockout_until", 0);
+    }
+
+    public void setMathLockoutUntil(long millis) {
+        prefs.edit().putLong("math_lockout_until", millis).apply();
+    }
 }
