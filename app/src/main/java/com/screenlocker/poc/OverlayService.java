@@ -32,6 +32,8 @@ public class OverlayService extends Service {
 
     /** Optional custom message for a forced/quick lock (spec 3.3 + 3.4). */
     public static final String EXTRA_FORCED_MESSAGE = "forced_message";
+    /** Optional dynamic "locked until X" text computed from the schedule (spec 3.4 #2). */
+    public static final String EXTRA_STANDARD_MESSAGE = "standard_message";
 
     private WindowManager windowManager;
     private LinearLayout overlayView;
@@ -52,7 +54,8 @@ public class OverlayService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String forcedMessage = intent != null ? intent.getStringExtra(EXTRA_FORCED_MESSAGE) : null;
-        showOverlay(forcedMessage);
+        String standardMessage = intent != null ? intent.getStringExtra(EXTRA_STANDARD_MESSAGE) : null;
+        showOverlay(forcedMessage, standardMessage);
         return START_NOT_STICKY;
     }
 
@@ -87,7 +90,7 @@ public class OverlayService extends Service {
                 .build();
     }
 
-    private void showOverlay(String forcedMessage) {
+    private void showOverlay(String forcedMessage, String standardMessage) {
         windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
 
         if (overlayView != null) {
@@ -121,7 +124,8 @@ public class OverlayService extends Service {
         }
 
         TextView text = new TextView(this);
-        text.setText("LOCKED (PoC)\nПриходи завтра в 8 утра");
+        text.setText(standardMessage != null && !standardMessage.isEmpty()
+                ? standardMessage : "LOCKED (PoC)\nПриходи завтра в 8 утра");
         text.setTextColor(Color.WHITE);
         text.setTextSize(24);
         text.setGravity(Gravity.CENTER);

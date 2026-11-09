@@ -118,4 +118,52 @@ public class SettingsStore {
                 .remove(KEY_SESSION_LAST_ACTIVE)
                 .apply();
     }
+
+    // ---- Schedule (spec 3.1) ----
+    // Days indexed 0-6 matching java.util.Calendar.DAY_OF_WEEK - 1
+    // (0 = Sunday ... 6 = Saturday). A day with "restricted=false" has no
+    // lock window at all (always allowed) — that's the default until the
+    // parent sets up a schedule, so a fresh install doesn't start locking
+    // on its own.
+
+    public boolean isDayRestricted(int dayIndex) {
+        return prefs.getBoolean("sched_restricted_" + dayIndex, false);
+    }
+
+    public int getDayStartMinutes(int dayIndex) {
+        return prefs.getInt("sched_start_" + dayIndex, 16 * 60);
+    }
+
+    public int getDayEndMinutes(int dayIndex) {
+        return prefs.getInt("sched_end_" + dayIndex, 19 * 60);
+    }
+
+    public void setDaySchedule(int dayIndex, boolean restricted, int startMinutes, int endMinutes) {
+        prefs.edit()
+                .putBoolean("sched_restricted_" + dayIndex, restricted)
+                .putInt("sched_start_" + dayIndex, startMinutes)
+                .putInt("sched_end_" + dayIndex, endMinutes)
+                .apply();
+    }
+
+    public long getBonusUntil() {
+        return prefs.getLong("bonus_until", 0);
+    }
+
+    public void setBonusUntil(long millis) {
+        prefs.edit().putLong("bonus_until", millis).apply();
+    }
+
+    /**
+     * Quick lock (spec 3.3) has no timer of its own — it holds until the
+     * schedule's next allowed window, at which point ScheduleEnforcer clears
+     * this flag automatically.
+     */
+    public boolean isForcedLock() {
+        return prefs.getBoolean("forced_lock", false);
+    }
+
+    public void setForcedLock(boolean forced) {
+        prefs.edit().putBoolean("forced_lock", forced).apply();
+    }
 }

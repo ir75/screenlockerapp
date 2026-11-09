@@ -77,6 +77,14 @@ public class AdminWebServer extends NanoHTTPD {
                     if (!authed) return redirect("/login");
                     if (method == Method.POST) return handleDisableWebServer();
                     break;
+                case "/schedule":
+                    if (!authed) return redirect("/login");
+                    if (method == Method.POST) return handleScheduleSave(params);
+                    return page(scheduleHtml(null));
+                case "/bonus":
+                    if (!authed) return redirect("/login");
+                    if (method == Method.POST) return handleBonus(params);
+                    break;
                 default:
                     break;
             }
@@ -158,18 +166,52 @@ public class AdminWebServer extends NanoHTTPD {
         String text = params.get("text");
         if (text == null || text.trim().isEmpty()) text = store.getQuickLockText();
         store.setQuickLockText(text);
-
-        Intent intent = new Intent(context, OverlayService.class);
-        intent.putExtra(OverlayService.EXTRA_FORCED_MESSAGE, text);
-        androidx.core.content.ContextCompat.startForegroundService(context, intent);
+        store.setForcedLock(true);
+        ScheduleEnforcer.enforceNow(context);
         Log.i(TAG, "Quick lock triggered from web UI, text=\"" + text + "\"");
         return redirect("/");
     }
 
     private Response handleQuickLockStop() {
-        context.stopService(new Intent(context, OverlayService.class));
+        store.setForcedLock(false);
+        ScheduleEnforcer.enforceNow(context);
         Log.i(TAG, "Quick lock stopped from web UI");
         return redirect("/");
+    }
+
+    private Response handleScheduleSave(Map<String, String> params) {
+        for (int day = 0; day < 7; day++) {
+            boolean restricted = "1".equals(params.get("restricted_" + day));
+            int start = parseMinutes(params.get("start_" + day), 16 * 60);
+            int end = parseMinutes(params.get("end_" + day), 19 * 60);
+            if (end <= start) end = start; // no overnight windows (MVP simplification, see SPEC.md)
+            store.setDaySchedule(day, restricted, start, end);
+        }
+        ScheduleEnforcer.enforceNow(context);
+        Log.i(TAG, "Schedule saved from web UI");
+        return page(scheduleHtml("Schedule saved."));
+    }
+
+    private Response handleBonus(Map<String, String> params) {
+        int minutes = 0;
+        try {
+            minutes = Integer.parseInt(params.getOrDefault("minutes", "0"));
+        } catch (NumberFormatException ignored) {
+        }
+        minutes = Math.max(0, Math.min(minutes, 24 * 60));
+        store.setBonusUntil(System.currentTimeMillis() + minutes * 60_000L);
+        ScheduleEnforcer.enforceNow(context);
+        Log.i(TAG, "Bonus time granted: " + minutes + " minutes");
+        return redirect("/");
+    }
+
+    private static int parseMinutes(String hhmm, int fallback) {
+        if (hhmm == null || !hhmm.matches("\\d{1,2}:\\d{2}")) return fallback;
+        String[] parts = hhmm.split(":");
+        int h = Integer.parseInt(parts[0]);
+        int m = Integer.parseInt(parts[1]);
+        if (h < 0 || h > 23 || m < 0 || m > 59) return fallback;
+        return h * 60 + m;
     }
 
     /**
@@ -192,9 +234,7 @@ public class AdminWebServer extends NanoHTTPD {
     private Response handleDisableAll(Map<String, String> params) {
         boolean disable = "1".equals(params.get("disabled"));
         store.setDisabledAll(disable);
-        if (disable) {
-            context.stopService(new Intent(context, OverlayService.class));
-        }
+        ScheduleEnforcer.enforceNow(context);
         Log.i(TAG, "Disable-all set to " + disable);
         return redirect("/");
     }
@@ -286,6 +326,18 @@ public class AdminWebServer extends NanoHTTPD {
                 + "<form method='POST' action='/logout'><button type='submit'>Log out</button></form>"
                 + "</div>"
                 + "<div class='card'>"
+                + "<h1>Schedule</h1>"
+                + "<p class='muted'>" + scheduleSummary() + "</p>"
+                + "<a href='/schedule'><button type='button'>Edit schedule</button></a>"
+                + "</div>"
+                + "<div class='card'>"
+                + "<h1>Bonus time</h1>"
+                + "<form method='POST' action='/bonus'>"
+                + "<label>Extra minutes (one-off, doesn't change the schedule)</label>"
+                + "<input type='text' name='minutes' value='30'>"
+                + "<button type='submit'>Grant bonus time</button>"
+                + "</form></div>"
+                + "<div class='card'>"
                 + "<h1>Quick lock</h1>"
                 + "<form method='POST' action='/quicklock'>"
                 + "<label>Message shown on the lock screen</label>"
@@ -313,6 +365,54 @@ public class AdminWebServer extends NanoHTTPD {
                 + "onsubmit=\"return confirm('Turn off the web panel? You will need the tablet itself to turn it back on.')\">"
                 + "<button type='submit' class='danger'>Disable web panel</button>"
                 + "</form></div>");
+    }
+
+    private static final String[] DAY_NAMES =
+            {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+
+    private String scheduleSummary() {
+        StringBuilder sb = new StringBuilder();
+        for (int day = 0; day < 7; day++) {
+            if (!store.isDayRestricted(day)) continue;
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(DAY_NAMES[day].substring(0, 3)).append(' ')
+                    .append(formatMinutes(store.getDayStartMinutes(day))).append('-')
+                    .append(formatMinutes(store.getDayEndMinutes(day)));
+        }
+        return sb.length() == 0 ? "No restricted days set — screen is always available." : sb.toString();
+    }
+
+    private static String formatMinutes(int minutes) {
+        return String.format("%02d:%02d", minutes / 60, minutes % 60);
+    }
+
+    private String scheduleHtml(String message) {
+        StringBuilder rows = new StringBuilder();
+        for (int day = 0; day < 7; day++) {
+            boolean restricted = store.isDayRestricted(day);
+            rows.append("<div style='display:flex;align-items:center;gap:8px;margin-bottom:8px'>")
+                    .append("<label style='flex:1'><input type='checkbox' name='restricted_").append(day)
+                    .append("' value='1'").append(restricted ? " checked" : "").append("> ")
+                    .append(DAY_NAMES[day]).append("</label>")
+                    .append("<input type='text' name='start_").append(day).append("' value='")
+                    .append(formatMinutes(store.getDayStartMinutes(day))).append("' style='width:70px' pattern='\\d{1,2}:\\d{2}'>")
+                    .append(" – ")
+                    .append("<input type='text' name='end_").append(day).append("' value='")
+                    .append(formatMinutes(store.getDayEndMinutes(day))).append("' style='width:70px' pattern='\\d{1,2}:\\d{2}'>")
+                    .append("</div>");
+        }
+        String msgHtml = message != null ? "<p class='muted'>" + message + "</p>" : "";
+        return layout("Screen Locker — Schedule", "<div class='card'>"
+                + "<h1>Allowed time per day</h1>"
+                + "<p class='muted'>Unchecked days have no restriction (screen always available). "
+                + "Outside the checked window, the tablet locks automatically.</p>"
+                + msgHtml
+                + "<form method='POST' action='/schedule'>"
+                + rows
+                + "<button type='submit' style='margin-top:8px'>Save schedule</button>"
+                + "</form>"
+                + "<p class='muted' style='margin-top:12px'><a href='/'>&larr; Back to dashboard</a></p>"
+                + "</div>");
     }
 
     private static String escapeHtml(String s) {

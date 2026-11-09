@@ -1,0 +1,79 @@
+package com.screenlocker.poc;
+
+import android.app.AlarmManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Build;
+import android.util.Log;
+
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+
+import androidx.core.content.ContextCompat;
+
+/**
+ * Single source of truth for "should the tablet be locked right now".
+ * Called from: BootReceiver, ScheduleAlarmReceiver, and the web UI's
+ * quick-lock/unlock/bonus actions — so every entry point agrees, and the
+ * next alarm always gets rescheduled no matter who triggered the change.
+ */
+public class ScheduleEnforcer {
+    private static final String TAG = "ScheduleEnforcer";
+    private static final int ALARM_REQUEST_CODE = 100;
+    private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
+
+    public static void enforceNow(Context context) {
+        SettingsStore store = new SettingsStore(context);
+        boolean scheduleLocked = ScheduleChecker.isLockedNow(context);
+        boolean forced = store.isForcedLock();
+
+        if (scheduleLocked || forced) {
+            String forcedMessage = forced ? store.getQuickLockText() : null;
+            String standardMessage = "LOCKED\n" + describeUnlockTime(context);
+            Intent intent = new Intent(context, OverlayService.class);
+            if (forcedMessage != null) intent.putExtra(OverlayService.EXTRA_FORCED_MESSAGE, forcedMessage);
+            intent.putExtra(OverlayService.EXTRA_STANDARD_MESSAGE, standardMessage);
+            ContextCompat.startForegroundService(context, intent);
+            Log.i(TAG, "enforceNow: LOCKED (schedule=" + scheduleLocked + ", forced=" + forced + ")");
+        } else {
+            if (forced) store.setForcedLock(false);
+            context.stopService(new Intent(context, OverlayService.class));
+            Log.i(TAG, "enforceNow: unlocked");
+        }
+
+        scheduleNextAlarm(context);
+    }
+
+    private static String describeUnlockTime(Context context) {
+        long nextBoundary = ScheduleChecker.computeNextBoundaryMillis(context);
+        String time = Instant.ofEpochMilli(nextBoundary).atZone(ZoneId.systemDefault())
+                .format(TIME_FMT);
+        return "Back at " + time;
+    }
+
+    public static void scheduleNextAlarm(Context context) {
+        long nextBoundary = ScheduleChecker.computeNextBoundaryMillis(context);
+        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+
+        Intent intent = new Intent(context, ScheduleAlarmReceiver.class);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT
+                | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
+        PendingIntent pi = PendingIntent.getBroadcast(context, ALARM_REQUEST_CODE, intent, flags);
+
+        // +1s so we land just after the boundary, not exactly on/before it.
+        long triggerAt = nextBoundary + 1000;
+        boolean canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+                || am.canScheduleExactAlarms();
+        if (canExact) {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+        } else {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+        }
+        Log.i(TAG, "Next schedule alarm at " + Instant.ofEpochMilli(triggerAt)
+                .atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
+                + " (exact=" + canExact + ")");
+    }
+}
