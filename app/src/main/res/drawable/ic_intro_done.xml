@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Big checkmark in a circle — "all set". -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <path
+        android:fillColor="#3C8558"
+        android:pathData="M60,10 C85.5,10 106,30.5 106,56 C106,81.5 85.5,102 60,102 C34.5,102 14,81.5 14,56 C14,30.5 34.5,10 60,10 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M51,74 L32,55 L39,48 L51,60 L81,30 L88,37 Z" />
+</vector>

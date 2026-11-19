@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Checklist with a checked box — "grant a couple of permissions". -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <path
+        android:fillColor="#2563EB"
+        android:pathData="M24,14 L96,14 C100.4,14 104,17.6 104,22 L104,98 C104,102.4 100.4,106 96,106 L24,106 C19.6,106 16,102.4 16,98 L16,22 C16,17.6 19.6,14 24,14 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M32,34 L88,34 L88,42 L32,42 Z M32,58 L88,58 L88,66 L32,66 Z M32,82 L70,82 L70,90 L32,90 Z" />
+    <path
+        android:fillColor="#3C8558"
+        android:pathData="M74,70 C82.8,70 90,77.2 90,86 C90,94.8 82.8,102 74,102 C65.2,102 58,94.8 58,86 C58,77.2 65.2,70 74,70 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M70.5,90.5 L65,85 L68,82 L70.5,84.5 L80,75 L83,78 Z" />
+</vector>

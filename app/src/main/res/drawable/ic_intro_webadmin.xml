@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Browser window + Wi-Fi signal fan — "finish setup from a browser over Wi-Fi". -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <path
+        android:fillColor="#2563EB"
+        android:pathData="M14,14 C14,10.7 16.7,8 20,8 L100,8 C103.3,8 106,10.7 106,14 L106,62 C106,65.3 103.3,68 100,68 L20,68 C16.7,68 14,65.3 14,62 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M14,14 C14,10.7 16.7,8 20,8 L100,8 C103.3,8 106,10.7 106,14 L106,22 L14,22 Z" />
+    <path
+        android:fillColor="#2563EB"
+        android:pathData="M20,14 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0" />
+    <path
+        android:fillColor="#2563EB"
+        android:pathData="M28,14 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0" />
+    <path
+        android:fillColor="#2563EB"
+        android:pathData="M36,14 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0" />
+    <path
+        android:fillColor="#E2E8F0"
+        android:pathData="M22,32 L98,32 L98,40 L22,40 Z M22,46 L80,46 L80,54 L22,54 Z" />
+    <path
+        android:strokeColor="#F59E0B"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:pathData="M28,80 C40,62 80,62 92,80" />
+    <path
+        android:strokeColor="#F59E0B"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:pathData="M44,98 C50,90 70,90 76,98" />
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M60,110 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" />
+</vector>

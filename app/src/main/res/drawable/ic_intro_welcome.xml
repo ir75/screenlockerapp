@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shield with a lock cutout — "this app locks the screen". -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <path
+        android:fillColor="#2563EB"
+        android:pathData="M60,8 L104,24 L104,54 C104,82 86,100 60,112 C34,100 16,82 16,54 L16,24 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M60,48 C65.5,48 70,52.5 70,58 L70,64 L74,64 L74,88 L46,88 L46,64 L50,64 L50,58 C50,52.5 54.5,48 60,48 Z M60,54 C57.8,54 56,55.8 56,58 L56,64 L64,64 L64,58 C64,55.8 62.2,54 60,54 Z" />
+</vector>

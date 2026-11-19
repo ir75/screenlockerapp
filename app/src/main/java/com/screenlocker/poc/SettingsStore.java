@@ -327,4 +327,14 @@ public class SettingsStore {
     public void factoryReset() {
         prefs.edit().clear().apply();
     }
+
+    // ---- First-run illustrated tour: shown once, skippable ----
+
+    public boolean isTourSeen() {
+        return prefs.getBoolean("tour_seen", false);
+    }
+
+    public void setTourSeen(boolean seen) {
+        prefs.edit().putBoolean("tour_seen", seen).apply();
+    }
 }

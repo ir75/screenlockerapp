@@ -8,16 +8,15 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
-import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.ArrayAdapter;
 import android.widget.Button;
-import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.Spinner;
 import android.widget.TextView;
 
 import androidx.core.app.NotificationManagerCompat;
@@ -29,13 +28,14 @@ import androidx.core.content.ContextCompat;
  * resumes, so it always matches reality even after a kill, a permission
  * revoked from system settings, or a factory reset from either admin panel.
  *
+ *   !tourSeen && !permissionsOk   -> INTRO (first run only, skippable)
  *   !permissionsOk                -> PERMISSIONS (onboarding)
- *   permissionsOk && !passwordSet -> SETUP (first-time configuration)
+ *   permissionsOk && !passwordSet -> CONNECT (finish setup from a browser)
  *   permissionsOk && passwordSet  -> HOME (steady state)
  */
 public class MainActivity extends Activity {
 
-    private enum Stage { PERMISSIONS, SETUP, HOME }
+    private enum Stage { INTRO, PERMISSIONS, CONNECT, HOME }
 
     private DevicePolicyManager dpm;
     private ComponentName adminComponent;
@@ -44,6 +44,11 @@ public class MainActivity extends Activity {
 
     // HOME screen's live status line, refreshed on resume without rebuilding the screen.
     private TextView homeStatusText;
+    // CONNECT screen polls for the parent finishing web setup; cancelled on pause/stage
+    // change, restarted on resume if still on this stage (see onResume/onPause).
+    private final Handler connectPoll = new Handler(Looper.getMainLooper());
+    private TextView connectAddressText;
+    private int introPage;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -59,20 +64,31 @@ public class MainActivity extends Activity {
         Stage stage = computeStage();
         if (stage != currentStage) {
             currentStage = stage;
+            connectPoll.removeCallbacksAndMessages(null);
             switch (stage) {
+                case INTRO: introPage = 0; showIntroPage(); break;
                 case PERMISSIONS: showPermissionsScreen(); break;
-                case SETUP: showSetupScreen(); break;
+                case CONNECT: showConnectScreen(); break;
                 case HOME: showHomeScreen(); break;
             }
         } else if (stage == Stage.HOME) {
             refreshHomeStatus();
+        } else if (stage == Stage.CONNECT) {
+            pollConnectScreen(connectAddressText);
         }
     }
 
     private Stage computeStage() {
+        if (!permissionsOk() && !store.isTourSeen()) return Stage.INTRO;
         if (!permissionsOk()) return Stage.PERMISSIONS;
-        if (!store.isPasswordSet()) return Stage.SETUP;
+        if (!store.isPasswordSet()) return Stage.CONNECT;
         return Stage.HOME;
+    }
+
+    private void finishTour() {
+        store.setTourSeen(true);
+        currentStage = null; // force onResume to recompute into Permissions
+        onResume();
     }
 
     private boolean permissionsOk() {
@@ -150,86 +166,147 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ---- Screen: Setup (first-time configuration) ----
+    // ---- Screen: Intro tour (first run only, skippable) ----
 
-    private void showSetupScreen() {
+    private static final int[] INTRO_ICONS = {
+            R.drawable.ic_intro_welcome, R.drawable.ic_intro_permissions,
+            R.drawable.ic_intro_webadmin, R.drawable.ic_intro_done,
+    };
+    private static final String[] INTRO_HEADINGS = {
+            "Welcome to Screen Locker", "Two steps on this tablet",
+            "Finish on the web", "You're all set",
+    };
+    private static final String[] INTRO_BODIES = {
+            "Set healthy screen-time limits for a kid's tablet — a daily schedule, "
+                    + "quick manual locks, and a way back in if a password gets forgotten.",
+            "Next, grant Device Admin and \"display over other apps\" — that's what lets "
+                    + "the lock screen actually take over the tablet.",
+            "Everything else — the schedule, how the lock screen looks, recovery email, "
+                    + "the admin password — gets set up from a browser on your phone or "
+                    + "computer, once this tablet shows you an address to open.",
+            "That's the whole tour. Let's grant those two permissions.",
+    };
+
+    private void showIntroPage() {
         LinearLayout root = column();
 
-        root.addView(heading("Create your admin password"));
+        Button skip = new Button(this);
+        skip.setText("Skip");
+        LinearLayout.LayoutParams skipParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        skipParams.gravity = Gravity.END;
+        skip.setOnClickListener(v -> finishTour());
+        root.addView(skip, skipParams);
 
-        EditText password = labeledInput(root, "Password", InputType.TYPE_CLASS_TEXT
-                | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        EditText confirm = labeledInput(root, "Confirm password", InputType.TYPE_CLASS_TEXT
-                | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(INTRO_ICONS[introPage]);
+        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(120), dp(120));
+        iconParams.gravity = Gravity.CENTER_HORIZONTAL;
+        iconParams.topMargin = dp(16);
+        iconParams.bottomMargin = dp(24);
+        root.addView(icon, iconParams);
 
-        root.addView(fieldLabel("Lock screen language"));
-        Spinner langSpinner = new Spinner(this);
-        String[] langLabels = {"Russian", "English", "Portuguese"};
-        String[] langValues = {"ru", "en", "pt"};
-        langSpinner.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, langLabels));
-        root.addView(langSpinner);
+        TextView heading = heading(INTRO_HEADINGS[introPage]);
+        heading.setGravity(Gravity.CENTER);
+        root.addView(heading);
 
-        EditText childAge = labeledInput(root, "Child's age (sets math-challenge difficulty)",
-                InputType.TYPE_CLASS_NUMBER);
-        childAge.setText("8");
+        TextView body = muted(INTRO_BODIES[introPage]);
+        body.setGravity(Gravity.CENTER);
+        root.addView(body);
 
-        root.addView(fieldLabel(" "));
-        TextView emailIntro = muted("Optional but recommended — lets you recover a forgotten "
-                + "password and get alerted about lockouts. Sign up free at resend.com with the "
-                + "address below, create an API key with \"Sending access\" permission (not \"Full "
-                + "access\" — that's what makes it genuinely send-only, nothing to read), and paste "
-                + "it below. No domain setup needed. (You can also set this up later from the web "
-                + "admin panel.)");
-        root.addView(emailIntro);
-        EditText email = labeledInput(root, "Recovery email (optional)", InputType.TYPE_CLASS_TEXT
-                | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        EditText appPassword = labeledInput(root, "Resend API key (optional)",
-                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        LinearLayout dots = new LinearLayout(this);
+        dots.setOrientation(LinearLayout.HORIZONTAL);
+        dots.setGravity(Gravity.CENTER_HORIZONTAL);
+        for (int i = 0; i < INTRO_HEADINGS.length; i++) {
+            View dot = new View(this);
+            dot.setBackgroundColor(i == introPage ? Color.parseColor("#2563EB") : Color.LTGRAY);
+            LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(dp(8), dp(8));
+            dotParams.setMargins(dp(4), dp(16), dp(4), dp(16));
+            dots.addView(dot, dotParams);
+        }
+        LinearLayout.LayoutParams dotsParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        dotsParams.gravity = Gravity.CENTER_HORIZONTAL;
+        root.addView(dots, dotsParams);
 
-        TextView error = muted("");
-        error.setTextColor(Color.parseColor("#B6392B"));
-        root.addView(error);
-
-        Button finish = new Button(this);
-        finish.setText("Finish setup");
-        finish.setOnClickListener(v -> {
-            String pw = password.getText().toString();
-            String pwConfirm = confirm.getText().toString();
-            if (pw.length() < 4) {
-                error.setText("Password must be at least 4 characters.");
-                return;
+        LinearLayout nav = new LinearLayout(this);
+        nav.setOrientation(LinearLayout.HORIZONTAL);
+        if (introPage > 0) {
+            Button back = new Button(this);
+            back.setText("Back");
+            back.setOnClickListener(v -> {
+                introPage--;
+                showIntroPage();
+            });
+            nav.addView(back);
+        }
+        Button next = new Button(this);
+        boolean lastPage = introPage == INTRO_HEADINGS.length - 1;
+        next.setText(lastPage ? "Get Started" : "Next");
+        next.setOnClickListener(v -> {
+            if (lastPage) {
+                finishTour();
+            } else {
+                introPage++;
+                showIntroPage();
             }
-            if (!pw.equals(pwConfirm)) {
-                error.setText("Passwords do not match.");
-                return;
-            }
-
-            String salt = PasswordUtil.randomSalt();
-            store.setPassword(PasswordUtil.hash(pw, salt), salt);
-            store.setLockLanguage(langValues[langSpinner.getSelectedItemPosition()]);
-
-            int age;
-            try {
-                age = Integer.parseInt(childAge.getText().toString().trim());
-            } catch (NumberFormatException e) {
-                age = 8;
-            }
-            store.setChildAge(Math.max(3, Math.min(age, 17)));
-
-            String emailVal = email.getText().toString().trim();
-            String appPwVal = appPassword.getText().toString().trim();
-            if (!emailVal.isEmpty() && !appPwVal.isEmpty()) {
-                store.setEmailCredentials(emailVal, appPwVal);
-                EmailSender.sendInitialSecretRecoveryPassword(this);
-            }
-
-            ContextCompat.startForegroundService(this, new Intent(this, WebServerService.class));
-            currentStage = null; // force onResume to rebuild into HOME
-            onResume();
         });
-        root.addView(finish);
+        nav.addView(next);
+        LinearLayout.LayoutParams navParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        navParams.gravity = Gravity.CENTER_HORIZONTAL;
+        root.addView(nav, navParams);
 
         setContentView(scrollable(root));
+    }
+
+    private int dp(int value) {
+        float density = getResources().getDisplayMetrics().density;
+        return Math.round(value * density);
+    }
+
+    // ---- Screen: Connect (finish setup from a browser) ----
+
+    private void showConnectScreen() {
+        ContextCompat.startForegroundService(this, new Intent(this, WebServerService.class));
+
+        LinearLayout root = column();
+
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(R.drawable.ic_intro_webadmin);
+        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(120), dp(120));
+        iconParams.gravity = Gravity.CENTER_HORIZONTAL;
+        iconParams.bottomMargin = dp(24);
+        root.addView(icon, iconParams);
+
+        TextView heading = heading("Finish setup on the web");
+        heading.setGravity(Gravity.CENTER);
+        root.addView(heading);
+
+        root.addView(muted("Open this address from a phone, tablet, or computer on the "
+                + "same Wi-Fi network to set the admin password and finish setup. This "
+                + "screen will move on by itself the moment that's done."));
+
+        connectAddressText = new TextView(this);
+        connectAddressText.setTextSize(18);
+        connectAddressText.setGravity(Gravity.CENTER);
+        connectAddressText.setPadding(0, 16, 0, 16);
+        root.addView(connectAddressText);
+
+        setContentView(scrollable(root));
+        pollConnectScreen(connectAddressText);
+    }
+
+    private void pollConnectScreen(TextView addressText) {
+        if (currentStage != Stage.CONNECT || addressText == null) return;
+        if (store.isPasswordSet()) {
+            currentStage = null; // force onResume to rebuild into Home
+            onResume();
+            return;
+        }
+        String addr = WebServerService.getBoundAddress();
+        addressText.setText(addr != null ? "http://" + addr : "Starting web admin panel…");
+        connectPoll.postDelayed(() -> pollConnectScreen(addressText), 1500);
     }
 
     // ---- Screen: Home (steady state) ----
@@ -307,19 +384,9 @@ public class MainActivity extends Activity {
         return tv;
     }
 
-    private TextView fieldLabel(String text) {
-        TextView tv = new TextView(this);
-        tv.setText(text);
-        tv.setTextSize(13);
-        tv.setPadding(0, 12, 0, 2);
-        return tv;
-    }
-
-    private EditText labeledInput(LinearLayout parent, String label, int inputType) {
-        parent.addView(fieldLabel(label));
-        EditText input = new EditText(this);
-        input.setInputType(inputType);
-        parent.addView(input);
-        return input;
+    @Override
+    protected void onPause() {
+        super.onPause();
+        connectPoll.removeCallbacksAndMessages(null);
     }
 }
