@@ -24,6 +24,7 @@ public class SettingsStore {
     private static final String KEY_LOCKOUT_STAGE = "lockout_stage";
     private static final String KEY_QUICK_LOCK_TEXT = "quick_lock_text";
     private static final String KEY_DISABLED_ALL = "disabled_all";
+    private static final String KEY_WEBSERVER_DISABLED = "webserver_disabled";
     private static final String KEY_SESSION_TOKEN = "session_token";
     private static final String KEY_SESSION_LAST_ACTIVE = "session_last_active";
 
@@ -97,6 +98,16 @@ public class SettingsStore {
 
     public void setDisabledAll(boolean disabled) {
         prefs.edit().putBoolean(KEY_DISABLED_ALL, disabled).apply();
+    }
+
+    // ---- 3.9: web admin panel network access on/off, independent of 3.8 ----
+
+    public boolean isWebServerDisabled() {
+        return prefs.getBoolean(KEY_WEBSERVER_DISABLED, false);
+    }
+
+    public void setWebServerDisabled(boolean disabled) {
+        prefs.edit().putBoolean(KEY_WEBSERVER_DISABLED, disabled).apply();
     }
 
     public String getSessionToken() {

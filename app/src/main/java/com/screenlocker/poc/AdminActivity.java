@@ -163,12 +163,14 @@ public class AdminActivity extends Activity {
         Button startWeb = new Button(this);
         startWeb.setText("Start web server");
         startWeb.setOnClickListener(v -> {
+            store.setWebServerDisabled(false);
             startService(new Intent(this, WebServerService.class));
             root.postDelayed(this::refreshStatus, 800);
         });
         Button stopWeb = new Button(this);
         stopWeb.setText("Stop web server");
         stopWeb.setOnClickListener(v -> {
+            store.setWebServerDisabled(true);
             stopService(new Intent(this, WebServerService.class));
             refreshStatus();
         });

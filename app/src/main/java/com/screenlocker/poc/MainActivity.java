@@ -339,6 +339,13 @@ public class MainActivity extends Activity {
 
     private void refreshHomeStatus() {
         if (homeStatusText == null) return;
+        if (store.isWebServerDisabled()) {
+            // 3.9: parent turned it off on purpose — don't loop forever trying
+            // to "fix" a null address that's never coming back on its own.
+            homeStatusText.setText("Status: active\nWeb admin panel: disabled "
+                    + "(turn back on from the Admin panel on this tablet)");
+            return;
+        }
         String addr = WebServerService.getBoundAddress();
         if (addr == null) {
             // Covers the case where boot already happened but the server didn't

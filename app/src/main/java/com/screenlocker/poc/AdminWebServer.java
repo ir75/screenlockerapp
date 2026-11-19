@@ -485,6 +485,7 @@ public class AdminWebServer extends NanoHTTPD {
      */
     private Response handleDisableWebServer() {
         Log.i(TAG, "Web server disabling itself (requested from dashboard)");
+        store.setWebServerDisabled(true);
         new android.os.Handler(context.getMainLooper()).postDelayed(() ->
                 context.stopService(new Intent(context, WebServerService.class)), 1000);
         return page(layout("Screen Locker — Web server disabled",
