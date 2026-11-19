@@ -26,8 +26,15 @@ public class ScheduleEnforcer {
 
     public static void enforceNow(Context context) {
         SettingsStore store = new SettingsStore(context);
+        boolean disabledAll = store.isDisabledAll();
+        if (disabledAll && store.isForcedLock()) {
+            // "Hand off to someone else" (3.8) promises "disables all restrictions" —
+            // an active forced/quick lock (3.3) is a restriction too, so release it
+            // here rather than leaving it to silently reappear once re-enabled.
+            store.setForcedLock(false);
+        }
         boolean scheduleLocked = ScheduleChecker.isLockedNow(context);
-        boolean forced = store.isForcedLock();
+        boolean forced = !disabledAll && store.isForcedLock();
 
         if (scheduleLocked || forced) {
             String forcedMessage = forced ? store.getQuickLockText() : null;
@@ -39,7 +46,6 @@ public class ScheduleEnforcer {
             ContextCompat.startForegroundService(context, intent);
             Log.i(TAG, "enforceNow: LOCKED (schedule=" + scheduleLocked + ", forced=" + forced + ")");
         } else {
-            if (forced) store.setForcedLock(false);
             context.stopService(new Intent(context, OverlayService.class));
             Log.i(TAG, "enforceNow: unlocked");
         }
