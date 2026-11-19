@@ -7,27 +7,28 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.util.Properties;
-
-import javax.mail.Message;
-import javax.mail.MessagingException;
-import javax.mail.PasswordAuthentication;
-import javax.mail.Session;
-import javax.mail.Transport;
-import javax.mail.internet.InternetAddress;
-import javax.mail.internet.MimeMessage;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 
 /**
- * Sends email via the parent's own Gmail account (SMTP + app password),
- * always to that same address (spec 5: "email + app password", no third
- * party service, no cost, no keys baked into the APK). Always runs off the
- * main thread — network I/O is forbidden there.
+ * Sends email via Resend's HTTP API (plain REST call, API key scoped to
+ * "Sending access" only — a genuinely send-only token, unlike a Gmail app
+ * password). Uses Resend's shared test sender (onboarding@resend.dev),
+ * which can only deliver to the address the Resend account was created
+ * with — a restriction that fits perfectly here since this app always
+ * sends to the parent's own address anyway. Always runs off the main
+ * thread — network I/O is forbidden there.
  *
  * Spec 4.1-4.3: deliver immediately if there's internet, otherwise queue and
  * retry once connectivity returns (EmailRetryScheduler/EmailRetryReceiver).
  */
 public class EmailSender {
     private static final String TAG = "EmailSender";
+    private static final String RESEND_ENDPOINT = "https://api.resend.com/emails";
+    private static final String FROM_ADDRESS = "Screen Locker <onboarding@resend.dev>";
 
     public interface Callback {
         void onResult(boolean success, String errorMessage);
@@ -54,9 +55,9 @@ public class EmailSender {
     public static void sendAsync(Context context, String subject, String body, Callback callback) {
         SettingsStore store = new SettingsStore(context);
         String email = store.getRecoveryEmail();
-        String appPassword = store.getGmailAppPassword();
+        String apiKey = store.getEmailApiKey();
 
-        if (email == null || appPassword == null) {
+        if (email == null || apiKey == null) {
             Log.w(TAG, "Email not configured — skipping send: " + subject);
             if (callback != null) callback.onResult(false, "Email not configured");
             return;
@@ -64,7 +65,7 @@ public class EmailSender {
 
         new Thread(() -> {
             try {
-                send(email, appPassword, subject, body);
+                send(apiKey, email, subject, body);
                 Log.i(TAG, "Email sent: " + subject);
                 if (callback != null) callback.onResult(true, null);
             } catch (Exception e) {
@@ -100,8 +101,8 @@ public class EmailSender {
         if (pending.length() == 0) return true;
 
         String email = store.getRecoveryEmail();
-        String appPassword = store.getGmailAppPassword();
-        if (email == null || appPassword == null) {
+        String apiKey = store.getEmailApiKey();
+        if (email == null || apiKey == null) {
             // Nothing sensible to retry against — drop the queue rather than retry forever.
             store.setPendingEmails(new JSONArray());
             return true;
@@ -114,7 +115,7 @@ public class EmailSender {
                 String subject = item.getString("subject");
                 String body = item.getString("body");
                 try {
-                    send(email, appPassword, subject, body);
+                    send(apiKey, email, subject, body);
                     Log.i(TAG, "Queued email sent on retry: " + subject);
                 } catch (Exception e) {
                     Log.w(TAG, "Retry failed, keeping queued: " + subject, e);
@@ -128,27 +129,47 @@ public class EmailSender {
         return stillPending.length() == 0;
     }
 
-    private static void send(String email, String appPassword, String subject, String body)
-            throws MessagingException {
-        Properties props = new Properties();
-        props.put("mail.smtp.auth", "true");
-        props.put("mail.smtp.starttls.enable", "true");
-        props.put("mail.smtp.host", "smtp.gmail.com");
-        props.put("mail.smtp.port", "587");
+    private static void send(String apiKey, String toEmail, String subject, String body)
+            throws IOException, JSONException {
+        JSONObject payload = new JSONObject();
+        payload.put("from", FROM_ADDRESS);
+        payload.put("to", new JSONArray().put(toEmail));
+        payload.put("subject", "[Screen Locker] " + subject);
+        payload.put("text", body);
 
-        Session session = Session.getInstance(props, new javax.mail.Authenticator() {
-            @Override
-            protected PasswordAuthentication getPasswordAuthentication() {
-                return new PasswordAuthentication(email, appPassword);
+        HttpURLConnection conn = (HttpURLConnection) new URL(RESEND_ENDPOINT).openConnection();
+        try {
+            conn.setRequestMethod("POST");
+            conn.setRequestProperty("Authorization", "Bearer " + apiKey);
+            conn.setRequestProperty("Content-Type", "application/json");
+            conn.setDoOutput(true);
+            conn.setConnectTimeout(15_000);
+            conn.setReadTimeout(15_000);
+
+            try (OutputStream out = conn.getOutputStream()) {
+                out.write(payload.toString().getBytes(StandardCharsets.UTF_8));
             }
-        });
 
-        Message message = new MimeMessage(session);
-        message.setFrom(new InternetAddress(email));
-        message.setRecipients(Message.RecipientType.TO, InternetAddress.parse(email));
-        message.setSubject("[Screen Locker] " + subject);
-        message.setText(body);
+            int status = conn.getResponseCode();
+            if (status < 200 || status >= 300) {
+                String errorBody = readStream(conn.getErrorStream());
+                throw new IOException("Resend API returned " + status + ": " + errorBody);
+            }
+        } finally {
+            conn.disconnect();
+        }
+    }
 
-        Transport.send(message);
+    private static String readStream(java.io.InputStream in) {
+        if (in == null) return "";
+        try {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[512];
+            int n;
+            while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+            return out.toString("UTF-8");
+        } catch (IOException e) {
+            return "(failed to read error body)";
+        }
     }
 }

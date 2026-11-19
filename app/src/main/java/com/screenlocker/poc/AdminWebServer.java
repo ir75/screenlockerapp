@@ -575,45 +575,39 @@ public class AdminWebServer extends NanoHTTPD {
                 + "<p class='muted'>Optional but recommended — lets you recover a forgotten password "
                 + "and get alerted about lockouts.</p>"
                 + emailSetupInstructionsHtml()
-                + "<label>Gmail address</label><input type='text' name='email' placeholder='you@gmail.com'>"
-                + "<label>Gmail app password</label><input type='password' name='app_password' placeholder='16-character app password'>"
+                + "<label>Recovery email (where alerts go)</label><input type='text' name='email' placeholder='you@example.com'>"
+                + "<label>Resend API key</label><input type='password' name='app_password' placeholder='re_...'>"
                 + "<button type='submit'>Finish setup</button>"
                 + "</form></div>");
     }
 
     /**
-     * Step-by-step Gmail app-password setup, plus the security caveat and the
-     * concrete account-level mitigation (disable IMAP/POP so a leaked app
-     * password can only be used to send, not read). Shared by the first-run
-     * setup page and the dashboard's "Recovery email" card.
+     * Step-by-step Resend API key setup, plus why it's genuinely send-only
+     * when created with the right scope. Shared by the first-run setup page
+     * and the dashboard's "Recovery email" card.
      */
     private static String emailSetupInstructionsHtml() {
         return "<details style='margin:10px 0 14px'>"
                 + "<summary class='muted' style='cursor:pointer'>How do I set this up? (and is it safe?)</summary>"
                 + "<div style='margin-top:10px;font-size:13px;color:#444;line-height:1.5'>"
-                + "<p><strong>Use a separate Gmail account</strong> created just for this — not your "
-                + "personal email. If anything below ever leaks, the damage is contained to a throwaway "
-                + "mailbox.</p>"
                 + "<ol style='padding-left:18px;margin:8px 0'>"
-                + "<li>Create a new Gmail account (or reuse one you don't care about).</li>"
-                + "<li>Turn on <a href='https://myaccount.google.com/signinoptions/two-step-verification' "
-                + "target='_blank'>2-Step Verification</a> on it — required before Google will issue app passwords.</li>"
-                + "<li>Go to <a href='https://myaccount.google.com/apppasswords' target='_blank'>"
-                + "myaccount.google.com/apppasswords</a>, generate one, and paste the 16 characters below. "
-                + "This is <em>not</em> the account's normal password.</li>"
-                + "<li><strong>Recommended:</strong> in that account's Gmail settings, open "
-                + "<em>Forwarding and POP/IMAP</em> and disable both IMAP and POP access. The app only "
-                + "needs to send mail (SMTP) — disabling IMAP/POP means that even if the app password "
-                + "leaks, it can't be used to read this mailbox, only to send from it.</li>"
+                + "<li>Sign up at <a href='https://resend.com' target='_blank'>resend.com</a> "
+                + "with the email address above — free, no credit card.</li>"
+                + "<li>Go to <strong>API Keys</strong> → Create API Key. For <em>Permission</em>, "
+                + "pick <strong>\"Sending access\"</strong> (not \"Full access\") — this is what makes the "
+                + "key genuinely send-only.</li>"
+                + "<li>Paste the key (starts with <code>re_</code>) below.</li>"
                 + "</ol>"
-                + "<p><strong>Honest risk note:</strong> a Gmail app password isn't scoped to \"send only\" — "
-                + "it authenticates at the protocol level, so on its own it could also read mail via IMAP/POP. "
-                + "It cannot change the account password, pass 2FA/recovery, or reach Drive/Photos/Calendar. "
-                + "Step 4 above is what actually closes the read-access gap, at the account level rather than in this app.</p>"
-                + "<p>You can revoke the app password any time from "
-                + "<a href='https://myaccount.google.com/apppasswords' target='_blank'>Google Account → Security</a> "
-                + "without affecting the account's main password — this app just stops being able to send "
-                + "mail until you set a new one (it queues and retries, nothing breaks).</p>"
+                + "<p>No domain or DNS setup needed — mail goes out from Resend's shared test sender, "
+                + "which can only deliver to the address you signed up with. Since this app always "
+                + "emails you and only you, that restriction doesn't cost anything here.</p>"
+                + "<p><strong>Why this is actually send-only:</strong> unlike a Gmail app password "
+                + "(which authenticates at the protocol level and could also read mail via IMAP), "
+                + "a Resend key scoped to \"Sending access\" has nothing to read — there's no mailbox "
+                + "behind it, only an outbound API. If it leaks, the worst case is someone sending email "
+                + "as this app; they still cannot read anything.</p>"
+                + "<p>Revoke the key any time from Resend's dashboard — this app just stops being able "
+                + "to send until you set a new one (it queues and retries, nothing breaks).</p>"
                 + "</div></details>";
     }
 
@@ -736,8 +730,8 @@ public class AdminWebServer extends NanoHTTPD {
                     : "Not set up yet — lets you recover a forgotten password and get alerted about lockouts.") + "</p>"
                 + "<form method='POST' action='/email'>"
                 + emailSetupInstructionsHtml()
-                + "<label>Gmail address</label><input type='text' name='email' placeholder='you@gmail.com'>"
-                + "<label>Gmail app password</label><input type='password' name='app_password' placeholder='16-character app password'>"
+                + "<label>Recovery email (where alerts go)</label><input type='text' name='email' placeholder='you@example.com'>"
+                + "<label>Resend API key</label><input type='password' name='app_password' placeholder='re_...'>"
                 + "<button type='submit'>Save</button>"
                 + "</form></div>"
                 + "<div class='card'>"

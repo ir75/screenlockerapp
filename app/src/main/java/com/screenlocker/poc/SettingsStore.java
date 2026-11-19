@@ -183,25 +183,25 @@ public class SettingsStore {
         prefs.edit().putLong("math_lockout_until", millis).apply();
     }
 
-    // ---- Email / SMTP (spec 5: Gmail account + app password, sends to self) ----
+    // ---- Email via Resend API (spec 5: sending-scoped API key, sends to self) ----
 
     public String getRecoveryEmail() {
         return prefs.getString("recovery_email", null);
     }
 
-    public String getGmailAppPassword() {
-        return prefs.getString("gmail_app_password", null);
+    public String getEmailApiKey() {
+        return prefs.getString("email_api_key", null);
     }
 
-    public void setEmailCredentials(String email, String appPassword) {
+    public void setEmailCredentials(String email, String apiKey) {
         prefs.edit()
                 .putString("recovery_email", email)
-                .putString("gmail_app_password", appPassword)
+                .putString("email_api_key", apiKey)
                 .apply();
     }
 
     public boolean isEmailConfigured() {
-        return getRecoveryEmail() != null && getGmailAppPassword() != null;
+        return getRecoveryEmail() != null && getEmailApiKey() != null;
     }
 
     // ---- 4-digit email recovery code (spec 4.1) ----

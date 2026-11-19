@@ -175,15 +175,15 @@ public class MainActivity extends Activity {
 
         root.addView(fieldLabel(" "));
         TextView emailIntro = muted("Optional but recommended — lets you recover a forgotten "
-                + "password and get alerted about lockouts. Use a Gmail account created just for "
-                + "this, not your personal one: turn on 2-Step Verification, generate an app "
-                + "password at myaccount.google.com/apppasswords, then in that account's Gmail "
-                + "settings disable IMAP and POP access so even a leaked app password can only "
-                + "send mail, not read it. (You can also set this up later from the web admin panel.)");
+                + "password and get alerted about lockouts. Sign up free at resend.com with the "
+                + "address below, create an API key with \"Sending access\" permission (not \"Full "
+                + "access\" — that's what makes it genuinely send-only, nothing to read), and paste "
+                + "it below. No domain setup needed. (You can also set this up later from the web "
+                + "admin panel.)");
         root.addView(emailIntro);
-        EditText email = labeledInput(root, "Gmail address (optional)", InputType.TYPE_CLASS_TEXT
+        EditText email = labeledInput(root, "Recovery email (optional)", InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        EditText appPassword = labeledInput(root, "Gmail app password (optional)",
+        EditText appPassword = labeledInput(root, "Resend API key (optional)",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
 
         TextView error = muted("");
