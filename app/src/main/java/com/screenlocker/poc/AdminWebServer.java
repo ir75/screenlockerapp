@@ -343,6 +343,9 @@ public class AdminWebServer extends NanoHTTPD {
         if (lang != null && (lang.equals("ru") || lang.equals("en") || lang.equals("pt"))) {
             store.setLockLanguage(lang);
             Log.i(TAG, "Lock screen language changed to " + lang);
+            // Re-render an already-visible lock screen with the new language
+            // immediately, instead of leaving it stale until the next lock event.
+            ScheduleEnforcer.enforceNow(context);
         }
         return redirect("/");
     }
@@ -377,6 +380,9 @@ public class AdminWebServer extends NanoHTTPD {
         if (font == null || font.trim().isEmpty()) font = store.getLockFont();
         store.setLockAppearance(bg, text, font);
         Log.i(TAG, "Lock screen appearance updated from web UI");
+        // Re-render an already-visible lock screen with the new colors/font
+        // immediately, instead of leaving it stale until the next lock event.
+        ScheduleEnforcer.enforceNow(context);
         return redirect("/");
     }
 
