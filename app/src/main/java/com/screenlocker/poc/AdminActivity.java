@@ -1,6 +1,7 @@
 package com.screenlocker.poc;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -163,6 +164,25 @@ public class AdminActivity extends Activity {
         webRow.addView(startWeb);
         webRow.addView(stopWeb);
         root.addView(webRow);
+
+        root.addView(sectionLabel("Danger zone"));
+        Button factoryResetBtn = new Button(this);
+        factoryResetBtn.setText("Factory reset");
+        factoryResetBtn.setTextColor(android.graphics.Color.WHITE);
+        factoryResetBtn.setBackgroundColor(0xFFDC2626);
+        factoryResetBtn.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("Factory reset?")
+                .setMessage("Wipes every setting this app has stored — password, schedule, templates, "
+                        + "appearance, recovery email, everything — and returns to first-time setup. "
+                        + "Device Admin and overlay permissions are not affected. This cannot be undone.")
+                .setPositiveButton("Reset", (dialog, which) -> {
+                    store.factoryReset();
+                    ScheduleEnforcer.enforceNow(this);
+                    finish();
+                })
+                .setNegativeButton("Cancel", null)
+                .show());
+        root.addView(factoryResetBtn);
 
         Button close = new Button(this);
         close.setText("Close admin panel");

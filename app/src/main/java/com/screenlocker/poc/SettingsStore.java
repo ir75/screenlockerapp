@@ -321,4 +321,10 @@ public class SettingsStore {
     public void setPendingEmails(JSONArray emails) {
         prefs.edit().putString("pending_emails", emails.toString()).apply();
     }
+
+    // ---- Factory reset: wipe this app's own settings only (not Device Admin/overlay OS grants) ----
+
+    public void factoryReset() {
+        prefs.edit().clear().apply();
+    }
 }

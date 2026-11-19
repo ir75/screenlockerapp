@@ -111,6 +111,14 @@ public class AdminWebServer extends NanoHTTPD {
                     if (!authed) return redirect("/login");
                     if (method == Method.POST) return handleChildAge(params);
                     break;
+                case "/email":
+                    if (!authed) return redirect("/login");
+                    if (method == Method.POST) return handleEmail(params);
+                    break;
+                case "/factory-reset":
+                    if (!authed) return redirect("/login");
+                    if (method == Method.POST) return handleFactoryReset();
+                    break;
                 default:
                     break;
             }
@@ -148,22 +156,9 @@ public class AdminWebServer extends NanoHTTPD {
         String appPassword = params.get("app_password");
         if (email != null && !email.trim().isEmpty() && appPassword != null && !appPassword.trim().isEmpty()) {
             store.setEmailCredentials(email.trim(), appPassword.trim());
-            sendInitialSecretRecoveryPassword();
+            EmailSender.sendInitialSecretRecoveryPassword(context);
         }
         return redirect("/login");
-    }
-
-    /** Spec 4.2: first time an email is configured, immediately email a secret recovery password. */
-    private void sendInitialSecretRecoveryPassword() {
-        String secret = PasswordUtil.randomPassword();
-        store.setSecretRecoveryPassword(secret);
-        EmailSender.sendAsync(context, "Your secret recovery password",
-                "Save this somewhere safe. If you ever forget the web admin password and can't "
-                        + "receive a 4-digit code by email, enter this on the login page's "
-                        + "\"Forgot password\" form instead:\n\n" + secret
-                        + "\n\nIt is single-use — a new one is generated and emailed each time you use it.",
-                (success, error) -> Log.i(TAG, "Initial secret recovery password email: "
-                        + (success ? "sent" : "failed (" + error + ")")));
     }
 
     // ---- Login / lockout ----
@@ -281,7 +276,7 @@ public class AdminWebServer extends NanoHTTPD {
 
         if (viaSecret) {
             // Single-use (spec 4.2): regenerate and re-send immediately.
-            sendInitialSecretRecoveryPassword();
+            EmailSender.sendInitialSecretRecoveryPassword(context);
         }
         EmailSender.sendAsync(context, "Web admin password was reset",
                 "The web admin password was just reset via the \"Forgot password\" page, using "
@@ -348,6 +343,22 @@ public class AdminWebServer extends NanoHTTPD {
         if (lang != null && (lang.equals("ru") || lang.equals("en") || lang.equals("pt"))) {
             store.setLockLanguage(lang);
             Log.i(TAG, "Lock screen language changed to " + lang);
+        }
+        return redirect("/");
+    }
+
+    private Response handleEmail(Map<String, String> params) {
+        String email = params.get("email");
+        String appPassword = params.get("app_password");
+        if (email == null || email.trim().isEmpty() || appPassword == null || appPassword.trim().isEmpty()) {
+            return redirect("/");
+        }
+        boolean wasConfigured = store.isEmailConfigured();
+        store.setEmailCredentials(email.trim(), appPassword.trim());
+        Log.i(TAG, "Recovery email " + (wasConfigured ? "updated" : "configured") + " from dashboard");
+        if (!wasConfigured) {
+            // Spec 4.2: first time email is configured, immediately send a secret recovery password.
+            EmailSender.sendInitialSecretRecoveryPassword(context);
         }
         return redirect("/");
     }
@@ -471,6 +482,13 @@ public class AdminWebServer extends NanoHTTPD {
                         + "device itself (Admin panel).</p></div>"));
     }
 
+    private Response handleFactoryReset() {
+        Log.w(TAG, "Factory reset requested from dashboard — wiping all app settings");
+        store.factoryReset();
+        ScheduleEnforcer.enforceNow(context);
+        return redirectClearingCookie("/setup");
+    }
+
     private Response handleDisableAll(Map<String, String> params) {
         boolean disable = "1".equals(params.get("disabled"));
         store.setDisabledAll(disable);
@@ -554,14 +572,49 @@ public class AdminWebServer extends NanoHTTPD {
                 + "<p class='muted'>Sets the difficulty of the multiplication challenge used for "
                 + "on-device recovery/admin access (spec 4.3).</p>"
                 + "<hr style='margin:16px 0;border:none;border-top:1px solid #eee'>"
-                + "<p class='muted'>Optional but recommended: a Gmail account used only to send "
-                + "you recovery emails (lockout notices, recovery codes). Needs an "
-                + "<a href='https://myaccount.google.com/apppasswords' target='_blank'>app password</a>, "
-                + "not your normal Gmail password.</p>"
+                + "<p class='muted'>Optional but recommended — lets you recover a forgotten password "
+                + "and get alerted about lockouts.</p>"
+                + emailSetupInstructionsHtml()
                 + "<label>Gmail address</label><input type='text' name='email' placeholder='you@gmail.com'>"
                 + "<label>Gmail app password</label><input type='password' name='app_password' placeholder='16-character app password'>"
                 + "<button type='submit'>Finish setup</button>"
                 + "</form></div>");
+    }
+
+    /**
+     * Step-by-step Gmail app-password setup, plus the security caveat and the
+     * concrete account-level mitigation (disable IMAP/POP so a leaked app
+     * password can only be used to send, not read). Shared by the first-run
+     * setup page and the dashboard's "Recovery email" card.
+     */
+    private static String emailSetupInstructionsHtml() {
+        return "<details style='margin:10px 0 14px'>"
+                + "<summary class='muted' style='cursor:pointer'>How do I set this up? (and is it safe?)</summary>"
+                + "<div style='margin-top:10px;font-size:13px;color:#444;line-height:1.5'>"
+                + "<p><strong>Use a separate Gmail account</strong> created just for this — not your "
+                + "personal email. If anything below ever leaks, the damage is contained to a throwaway "
+                + "mailbox.</p>"
+                + "<ol style='padding-left:18px;margin:8px 0'>"
+                + "<li>Create a new Gmail account (or reuse one you don't care about).</li>"
+                + "<li>Turn on <a href='https://myaccount.google.com/signinoptions/two-step-verification' "
+                + "target='_blank'>2-Step Verification</a> on it — required before Google will issue app passwords.</li>"
+                + "<li>Go to <a href='https://myaccount.google.com/apppasswords' target='_blank'>"
+                + "myaccount.google.com/apppasswords</a>, generate one, and paste the 16 characters below. "
+                + "This is <em>not</em> the account's normal password.</li>"
+                + "<li><strong>Recommended:</strong> in that account's Gmail settings, open "
+                + "<em>Forwarding and POP/IMAP</em> and disable both IMAP and POP access. The app only "
+                + "needs to send mail (SMTP) — disabling IMAP/POP means that even if the app password "
+                + "leaks, it can't be used to read this mailbox, only to send from it.</li>"
+                + "</ol>"
+                + "<p><strong>Honest risk note:</strong> a Gmail app password isn't scoped to \"send only\" — "
+                + "it authenticates at the protocol level, so on its own it could also read mail via IMAP/POP. "
+                + "It cannot change the account password, pass 2FA/recovery, or reach Drive/Photos/Calendar. "
+                + "Step 4 above is what actually closes the read-access gap, at the account level rather than in this app.</p>"
+                + "<p>You can revoke the app password any time from "
+                + "<a href='https://myaccount.google.com/apppasswords' target='_blank'>Google Account → Security</a> "
+                + "without affecting the account's main password — this app just stops being able to send "
+                + "mail until you set a new one (it queues and retries, nothing breaks).</p>"
+                + "</div></details>";
     }
 
     private static String forgotPasswordHtml(String error, String notice) {
@@ -677,6 +730,17 @@ public class AdminWebServer extends NanoHTTPD {
                 + "<button type='submit'>Save language</button>"
                 + "</form></div>"
                 + "<div class='card'>"
+                + "<h1>Recovery email</h1>"
+                + "<p class='muted'>" + (store.isEmailConfigured()
+                    ? "Currently set to " + escapeHtml(store.getRecoveryEmail()) + ". Save new details below to change it."
+                    : "Not set up yet — lets you recover a forgotten password and get alerted about lockouts.") + "</p>"
+                + "<form method='POST' action='/email'>"
+                + emailSetupInstructionsHtml()
+                + "<label>Gmail address</label><input type='text' name='email' placeholder='you@gmail.com'>"
+                + "<label>Gmail app password</label><input type='password' name='app_password' placeholder='16-character app password'>"
+                + "<button type='submit'>Save</button>"
+                + "</form></div>"
+                + "<div class='card'>"
                 + "<h1>Hand off to someone else</h1>"
                 + "<p class='muted'>Disables all restrictions until you turn this back on.</p>"
                 + "<form method='POST' action='/disable-all'>"
@@ -692,6 +756,15 @@ public class AdminWebServer extends NanoHTTPD {
                 + "<form method='POST' action='/disable-webserver' "
                 + "onsubmit=\"return confirm('Turn off the web panel? You will need the tablet itself to turn it back on.')\">"
                 + "<button type='submit' class='danger'>Disable web panel</button>"
+                + "</form></div>"
+                + "<div class='card' style='border:1px dashed #dc2626'>"
+                + "<h1 style='color:#dc2626'>Danger zone</h1>"
+                + "<p class='muted'>Wipes every setting this app has stored — password, schedule, "
+                + "templates, appearance, recovery email, everything — and returns to first-time setup. "
+                + "Device Admin and overlay permissions are not affected.</p>"
+                + "<form method='POST' action='/factory-reset' "
+                + "onsubmit=\"return confirm('Wipe all Screen Locker settings and start over? This cannot be undone.')\">"
+                + "<button type='submit' class='danger'>Factory reset</button>"
                 + "</form></div>");
     }
 

@@ -33,6 +33,24 @@ public class EmailSender {
         void onResult(boolean success, String errorMessage);
     }
 
+    /**
+     * Spec 4.2: first time an email is configured (at setup, or later from the
+     * dashboard), immediately email a secret recovery password. Shared by both
+     * entry points so the copy only lives in one place.
+     */
+    public static void sendInitialSecretRecoveryPassword(Context context) {
+        SettingsStore store = new SettingsStore(context);
+        String secret = PasswordUtil.randomPassword();
+        store.setSecretRecoveryPassword(secret);
+        sendAsync(context, "Your secret recovery password",
+                "Save this somewhere safe. If you ever forget the web admin password and can't "
+                        + "receive a 4-digit code by email, enter this on the login page's "
+                        + "\"Forgot password\" form instead:\n\n" + secret
+                        + "\n\nIt is single-use — a new one is generated and emailed each time you use it.",
+                (success, error) -> Log.i(TAG, "Initial secret recovery password email: "
+                        + (success ? "sent" : "failed (" + error + ")")));
+    }
+
     public static void sendAsync(Context context, String subject, String body, Callback callback) {
         SettingsStore store = new SettingsStore(context);
         String email = store.getRecoveryEmail();
