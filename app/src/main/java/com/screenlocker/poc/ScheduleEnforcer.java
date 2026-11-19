@@ -26,16 +26,12 @@ public class ScheduleEnforcer {
 
     public static void enforceNow(Context context) {
         SettingsStore store = new SettingsStore(context);
-        boolean disabledAll = store.isDisabledAll();
-        boolean bonusActive = System.currentTimeMillis() < store.getBonusUntil();
-        if ((disabledAll || bonusActive) && store.isForcedLock()) {
-            // "Hand off to someone else" (3.8) and granting bonus time (3.2) both
-            // mean "lift whatever is blocking access right now" — including an
-            // explicit forced/quick lock (3.3), not just the schedule — so release
-            // it here rather than leaving it to silently reappear once bonus time
-            // runs out or restrictions get re-enabled.
-            store.setForcedLock(false);
-        }
+        // NOTE: releasing an active forced lock when "Disable everything" (3.8) or
+        // bonus time (3.2) is granted happens at the call sites that grant those
+        // (handleDisableAll/handleBonus and their AdminActivity equivalents), not
+        // here — doing it here would also fire on every later enforceNow() call
+        // (e.g. a fresh "Lock tablet now" while a bonus window is still open) and
+        // immediately undo a forced lock the parent just explicitly set.
         boolean scheduleLocked = ScheduleChecker.isLockedNow(context);
         boolean forced = store.isForcedLock();
 

@@ -129,6 +129,11 @@ public class AdminActivity extends Activity {
             }
             minutes = Math.max(0, Math.min(minutes, 24 * 60));
             store.setBonusUntil(System.currentTimeMillis() + minutes * 60_000L);
+            if (minutes > 0) {
+                // Bonus time means "let them in right now" — release an active
+                // forced/quick lock (3.3) too, not just the schedule.
+                store.setForcedLock(false);
+            }
             ScheduleEnforcer.enforceNow(this);
             refreshStatus();
         });
@@ -137,7 +142,13 @@ public class AdminActivity extends Activity {
         root.addView(sectionLabel("Hand off to someone else"));
         Button disableAllBtn = new Button(this);
         disableAllBtn.setOnClickListener(v -> {
-            store.setDisabledAll(!store.isDisabledAll());
+            boolean disable = !store.isDisabledAll();
+            store.setDisabledAll(disable);
+            if (disable) {
+                // "Disable everything" (3.8) promises to lift every restriction,
+                // including an active forced/quick lock (3.3), not just the schedule.
+                store.setForcedLock(false);
+            }
             ScheduleEnforcer.enforceNow(this);
             refreshStatus();
         });

@@ -457,6 +457,11 @@ public class AdminWebServer extends NanoHTTPD {
         }
         minutes = Math.max(0, Math.min(minutes, 24 * 60));
         store.setBonusUntil(System.currentTimeMillis() + minutes * 60_000L);
+        if (minutes > 0) {
+            // Bonus time means "let them in right now" — release an active
+            // forced/quick lock (3.3) too, not just the schedule.
+            store.setForcedLock(false);
+        }
         ScheduleEnforcer.enforceNow(context);
         Log.i(TAG, "Bonus time granted: " + minutes + " minutes");
         return redirect("/");
@@ -498,6 +503,11 @@ public class AdminWebServer extends NanoHTTPD {
     private Response handleDisableAll(Map<String, String> params) {
         boolean disable = "1".equals(params.get("disabled"));
         store.setDisabledAll(disable);
+        if (disable) {
+            // "Disable everything" (3.8) promises to lift every restriction,
+            // including an active forced/quick lock (3.3), not just the schedule.
+            store.setForcedLock(false);
+        }
         ScheduleEnforcer.enforceNow(context);
         Log.i(TAG, "Disable-all set to " + disable);
         return redirect("/");
