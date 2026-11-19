@@ -27,14 +27,17 @@ public class ScheduleEnforcer {
     public static void enforceNow(Context context) {
         SettingsStore store = new SettingsStore(context);
         boolean disabledAll = store.isDisabledAll();
-        if (disabledAll && store.isForcedLock()) {
-            // "Hand off to someone else" (3.8) promises "disables all restrictions" —
-            // an active forced/quick lock (3.3) is a restriction too, so release it
-            // here rather than leaving it to silently reappear once re-enabled.
+        boolean bonusActive = System.currentTimeMillis() < store.getBonusUntil();
+        if ((disabledAll || bonusActive) && store.isForcedLock()) {
+            // "Hand off to someone else" (3.8) and granting bonus time (3.2) both
+            // mean "lift whatever is blocking access right now" — including an
+            // explicit forced/quick lock (3.3), not just the schedule — so release
+            // it here rather than leaving it to silently reappear once bonus time
+            // runs out or restrictions get re-enabled.
             store.setForcedLock(false);
         }
         boolean scheduleLocked = ScheduleChecker.isLockedNow(context);
-        boolean forced = !disabledAll && store.isForcedLock();
+        boolean forced = store.isForcedLock();
 
         if (scheduleLocked || forced) {
             String forcedMessage = forced ? store.getQuickLockText() : null;
