@@ -86,4 +86,4 @@ Every future release must be signed with the **same** keystore, or Android will 
 
 ## License
 
-No license has been chosen yet. Treat this repository as source-available for review and personal use, not for redistribution, until that's settled.
+[MIT](LICENSE) — use it, modify it, share it.
