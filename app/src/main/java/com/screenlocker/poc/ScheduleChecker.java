@@ -45,8 +45,13 @@ public class ScheduleChecker {
 
     /** Next moment the locked/unlocked state could change — for scheduling the next alarm. */
     public static long computeNextBoundaryMillis(Context context) {
+        return computeNextBoundaryMillis(context, LocalDateTime.now());
+    }
+
+    /** Same as {@link #computeNextBoundaryMillis(Context)}, with an explicit
+     * "now" so tests can exercise specific dates/times deterministically. */
+    public static long computeNextBoundaryMillis(Context context, LocalDateTime now) {
         SettingsStore store = new SettingsStore(context);
-        LocalDateTime now = LocalDateTime.now();
         ZoneId zone = ZoneId.systemDefault();
 
         // Timed overrides (bonus, timed quick-lock) each resolve at a known
@@ -86,7 +91,7 @@ public class ScheduleChecker {
         // tomorrow's own window doesn't start exactly at 00:00; see SPEC
         // review 1.5). Falls back to tomorrow midnight only if no day has a
         // schedule at all, as a harmless periodic check-in.
-        Long nextWindowStart = computeNextAllowedWindowStartMillis(context);
+        Long nextWindowStart = computeNextAllowedWindowStartMillis(context, now);
         return nextWindowStart != null ? nextWindowStart : toMillis(today.plusDays(1), 0, zone);
     }
 
@@ -102,9 +107,14 @@ public class ScheduleChecker {
      * schedule's allowed window had already come and gone (see SPEC 5.26).
      */
     public static Long computeNextAllowedWindowStartMillis(Context context) {
+        return computeNextAllowedWindowStartMillis(context, LocalDateTime.now());
+    }
+
+    /** Same as {@link #computeNextAllowedWindowStartMillis(Context)}, with an
+     * explicit "now" so tests can exercise specific dates/times deterministically. */
+    public static Long computeNextAllowedWindowStartMillis(Context context, LocalDateTime now) {
         SettingsStore store = new SettingsStore(context);
         ZoneId zone = ZoneId.systemDefault();
-        LocalDateTime now = LocalDateTime.now();
         long nowMillis = now.atZone(zone).toInstant().toEpochMilli();
 
         // 0..6: a full week of distinct weekdays. Not <= 7 — offset 7 falls

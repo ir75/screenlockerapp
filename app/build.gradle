@@ -47,10 +47,23 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+        }
+    }
 }
 
 dependencies {
     implementation 'androidx.core:core:1.13.1'
     implementation 'org.nanohttpd:nanohttpd:2.3.1'
     implementation 'org.jmdns:jmdns:3.5.9'
+
+    // Pure-logic classes (ScheduleChecker, PasswordUtil, MathDifficulty) touch
+    // Context/SharedPreferences or android.util.Base64, which throw "Stub!" on
+    // the plain JVM unit-test classpath without Robolectric's Android shadows.
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.13'
+    testImplementation 'androidx.test:core:1.6.1'
 }
