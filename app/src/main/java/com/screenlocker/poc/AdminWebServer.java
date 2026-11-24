@@ -568,10 +568,21 @@ public class AdminWebServer extends NanoHTTPD {
         }
         String token = randomToken();
         store.setUpdateToken(token, System.currentTimeMillis() + UPDATE_TOKEN_TTL_MS);
+        String addr = WebServerService.getBoundAddress();
+        String curlLine = addr != null
+                ? "curl -T your-build.apk -H \"X-Update-Token: " + token + "\" -b cookies.txt http://" + addr + "/update"
+                : "curl -T your-build.apk -H \"X-Update-Token: " + token + "\" -b cookies.txt http://<tablet-ip>:8080/update";
         EmailSender.sendAsync(context, "Your one-time app-update token",
                 "Your one-time token to push a new app build to the tablet is:\n\n" + token
-                        + "\n\nIt expires in 10 minutes and works once. If you didn't request this, "
-                        + "disable OTA updates from the dashboard and change the admin password.",
+                        + "\n\nIt expires in 10 minutes and works once. Steps to push and install a build:\n\n"
+                        + "1. Make sure cookies.txt holds a logged-in session (curl -c cookies.txt -X POST "
+                        + "http://" + (addr != null ? addr : "<tablet-ip>:8080") + "/login --data-urlencode \"password=...\").\n"
+                        + "2. Upload the build:\n   " + curlLine + "\n"
+                        + "3. Check the SHA-256 printed back matches your local build.\n"
+                        + "4. On the dashboard, click \"Install staged build now\" — then confirm the one "
+                        + "install prompt that appears on the tablet itself.\n\n"
+                        + "If you didn't request this, disable OTA updates from the dashboard and change "
+                        + "the admin password.",
                 (success, error) -> Log.i(TAG, "Update token email: "
                         + (success ? "sent" : "failed (" + error + ")")));
         Log.i(TAG, "Update token requested from dashboard");
