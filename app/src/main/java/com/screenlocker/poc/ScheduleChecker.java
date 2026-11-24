@@ -68,24 +68,26 @@ public class ScheduleChecker {
         int dayIndex = dayIndexOf(now.getDayOfWeek());
         LocalDate today = now.toLocalDate();
 
-        Long candidate = null;
         if (store.isDayRestricted(dayIndex)) {
             int nowMinutes = now.getHour() * 60 + now.getMinute();
             int start = store.getDayStartMinutes(dayIndex);
             int end = store.getDayEndMinutes(dayIndex);
-            if (nowMinutes < start) {
-                candidate = toMillis(today, start, zone);
-            } else if (nowMinutes < end) {
-                candidate = toMillis(today, end, zone);
+            if (nowMinutes >= start && nowMinutes < end) {
+                // Currently inside today's allowed window — next boundary is
+                // its end (the tablet locks then).
+                return toMillis(today, end, zone);
             }
         }
 
-        // Midnight rollover is always a potential boundary (tomorrow's schedule may differ).
-        long midnight = toMillis(today.plusDays(1), 0, zone);
-        if (candidate == null || midnight < candidate) {
-            candidate = midnight;
-        }
-        return candidate;
+        // Not currently inside an allowed window — the next boundary is
+        // whenever one next begins, which may be several days out (e.g.
+        // Friday locked all day, nothing allowed again until Monday 08:00 —
+        // previously this fell back to "midnight", which is wrong whenever
+        // tomorrow's own window doesn't start exactly at 00:00; see SPEC
+        // review 1.5). Falls back to tomorrow midnight only if no day has a
+        // schedule at all, as a harmless periodic check-in.
+        Long nextWindowStart = computeNextAllowedWindowStartMillis(context);
+        return nextWindowStart != null ? nextWindowStart : toMillis(today.plusDays(1), 0, zone);
     }
 
     /**
