@@ -449,8 +449,8 @@ public class AdminWebServer extends NanoHTTPD {
     private Response handleScheduleSave(Map<String, String> params) {
         for (int day = 0; day < 7; day++) {
             boolean restricted = "1".equals(params.get("restricted_" + day));
-            int start = parseMinutes(params.get("start_" + day), 16 * 60);
-            int end = parseMinutes(params.get("end_" + day), 19 * 60);
+            int start = parseMinutes(params.get("start_" + day), 8 * 60);
+            int end = parseMinutes(params.get("end_" + day), 20 * 60);
             if (end <= start) end = start; // no overnight windows (MVP simplification, see SPEC.md)
             store.setDaySchedule(day, restricted, start, end);
         }

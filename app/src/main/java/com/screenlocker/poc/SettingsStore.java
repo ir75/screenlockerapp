@@ -148,11 +148,11 @@ public class SettingsStore {
     }
 
     public int getDayStartMinutes(int dayIndex) {
-        return prefs.getInt("sched_start_" + dayIndex, 16 * 60);
+        return prefs.getInt("sched_start_" + dayIndex, 8 * 60);
     }
 
     public int getDayEndMinutes(int dayIndex) {
-        return prefs.getInt("sched_end_" + dayIndex, 19 * 60);
+        return prefs.getInt("sched_end_" + dayIndex, 20 * 60);
     }
 
     public void setDaySchedule(int dayIndex, boolean restricted, int startMinutes, int endMinutes) {
