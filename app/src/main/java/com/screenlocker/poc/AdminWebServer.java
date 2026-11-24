@@ -119,6 +119,22 @@ public class AdminWebServer extends NanoHTTPD {
                     if (!authed) return redirect("/login");
                     if (method == Method.POST) return handleFactoryReset();
                     break;
+                case "/ota/toggle":
+                    if (!authed) return redirect("/login");
+                    if (method == Method.POST) return handleOtaToggle(params);
+                    break;
+                case "/update/request-token":
+                    if (!authed) return redirect("/login");
+                    if (method == Method.POST) return handleRequestUpdateToken();
+                    break;
+                case "/update":
+                    if (!authed) return redirect("/login");
+                    if (method == Method.PUT) return handleUpdateUpload(session);
+                    break;
+                case "/update/install":
+                    if (!authed) return redirect("/login");
+                    if (method == Method.POST) return handleInstallUpdate();
+                    break;
                 default:
                     break;
             }
@@ -512,6 +528,179 @@ public class AdminWebServer extends NanoHTTPD {
         return redirectClearingCookie("/setup");
     }
 
+    // ---- OTA app updates (developer feature) ----
+    //
+    // Off by default (must be explicitly enabled on the dashboard) and, even
+    // when enabled, pushing a build needs TWO things the login password alone
+    // doesn't give you: an authenticated session AND a fresh one-time token
+    // that's only ever delivered by email — so a stolen/guessed admin
+    // password alone can't push a build. The install step itself is still
+    // backstopped by Android's own APK signature check (an update must be
+    // signed with the same key as what's installed) — though that backstop
+    // is only as strong as the signing key behind it; a debug-signed build
+    // shares the common SDK debug key, so this really matters for a
+    // release-signed build with a private keystore, not for debug testing.
+
+    private static final long UPDATE_TOKEN_TTL_MS = 10 * 60_000L;
+    private static final long UPDATE_TOKEN_RESEND_COOLDOWN_MS = 2 * 60_000L;
+    private static final long MAX_UPDATE_UPLOAD_BYTES = 150L * 1024 * 1024;
+
+    private Response handleOtaToggle(Map<String, String> params) {
+        boolean enable = "1".equals(params.get("enabled"));
+        store.setOtaUpdatesEnabled(enable);
+        if (!enable) {
+            // Closing the door all the way: no token or staged build left
+            // lying around for whenever it gets turned back on.
+            store.clearUpdateToken();
+            UpdateInstaller.stagedFile(context).delete();
+        }
+        Log.i(TAG, "OTA updates " + (enable ? "enabled" : "disabled") + " from dashboard");
+        return redirect("/");
+    }
+
+    private Response handleRequestUpdateToken() {
+        if (!store.isOtaUpdatesEnabled() || !store.isEmailConfigured()) {
+            return redirect("/");
+        }
+        long sinceLast = System.currentTimeMillis() - store.getUpdateTokenLastSent();
+        if (sinceLast < UPDATE_TOKEN_RESEND_COOLDOWN_MS) {
+            return redirect("/");
+        }
+        String token = randomToken();
+        store.setUpdateToken(token, System.currentTimeMillis() + UPDATE_TOKEN_TTL_MS);
+        EmailSender.sendAsync(context, "Your one-time app-update token",
+                "Your one-time token to push a new app build to the tablet is:\n\n" + token
+                        + "\n\nIt expires in 10 minutes and works once. If you didn't request this, "
+                        + "disable OTA updates from the dashboard and change the admin password.",
+                (success, error) -> Log.i(TAG, "Update token email: "
+                        + (success ? "sent" : "failed (" + error + ")")));
+        Log.i(TAG, "Update token requested from dashboard");
+        return redirect("/");
+    }
+
+    private Response handleUpdateUpload(IHTTPSession session) {
+        if (!store.isOtaUpdatesEnabled()) {
+            return newFixedLengthResponse(Response.Status.FORBIDDEN, "text/plain",
+                    "OTA updates are disabled. Enable them from the dashboard first.");
+        }
+        String providedToken = session.getHeaders().get("x-update-token");
+        String expectedToken = store.getUpdateToken();
+        boolean tokenOk = expectedToken != null
+                && System.currentTimeMillis() <= store.getUpdateTokenExpiry()
+                && providedToken != null
+                && constantTimeEquals(providedToken.trim(), expectedToken);
+        if (!tokenOk) {
+            Log.w(TAG, "Update upload rejected: missing, wrong, or expired token");
+            return newFixedLengthResponse(Response.Status.FORBIDDEN, "text/plain",
+                    "Missing, wrong, or expired update token. Request a fresh one from the dashboard.");
+        }
+        // Invalidate immediately, before touching the body — one-time means
+        // one-time even if the upload below fails partway through.
+        store.clearUpdateToken();
+
+        long contentLength;
+        try {
+            contentLength = Long.parseLong(session.getHeaders().get("content-length"));
+        } catch (Exception e) {
+            return newFixedLengthResponse(Response.Status.BAD_REQUEST, "text/plain", "Missing Content-Length.");
+        }
+        if (contentLength <= 0 || contentLength > MAX_UPDATE_UPLOAD_BYTES) {
+            return newFixedLengthResponse(Response.Status.BAD_REQUEST, "text/plain",
+                    "Upload size must be between 1 byte and " + (MAX_UPDATE_UPLOAD_BYTES / (1024 * 1024)) + " MB.");
+        }
+
+        java.io.File staging = new java.io.File(context.getFilesDir(), "staged_update.apk.part");
+        java.security.MessageDigest sha256;
+        try {
+            sha256 = java.security.MessageDigest.getInstance("SHA-256");
+        } catch (Exception e) {
+            return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, "text/plain", "Internal error");
+        }
+
+        try (java.io.InputStream in = session.getInputStream();
+             java.io.OutputStream out = new java.io.FileOutputStream(staging)) {
+            byte[] buf = new byte[8192];
+            long remaining = contentLength;
+            boolean first = true;
+            while (remaining > 0) {
+                int read = in.read(buf, 0, (int) Math.min(buf.length, remaining));
+                if (read < 0) break;
+                if (first) {
+                    // APK files are ZIPs — reject anything that doesn't even
+                    // start with the ZIP local-file-header magic bytes.
+                    if (read < 4 || buf[0] != 0x50 || buf[1] != 0x4B || buf[2] != 0x03 || buf[3] != 0x04) {
+                        staging.delete();
+                        return newFixedLengthResponse(Response.Status.BAD_REQUEST, "text/plain",
+                                "That doesn't look like a valid APK file.");
+                    }
+                    first = false;
+                }
+                out.write(buf, 0, read);
+                sha256.update(buf, 0, read);
+                remaining -= read;
+            }
+            if (remaining > 0) {
+                staging.delete();
+                return newFixedLengthResponse(Response.Status.BAD_REQUEST, "text/plain", "Upload was cut short.");
+            }
+        } catch (Exception e) {
+            staging.delete();
+            Log.e(TAG, "Update upload failed", e);
+            return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, "text/plain", "Upload failed.");
+        }
+
+        java.io.File staged = UpdateInstaller.stagedFile(context);
+        staged.delete();
+        staging.renameTo(staged);
+        String hashHex = toHex(sha256.digest());
+
+        Log.i(TAG, "New build staged: " + staged.length() + " bytes, sha256=" + hashHex);
+        EmailSender.sendAsync(context, "New app build uploaded",
+                "A new app build (" + staged.length() + " bytes, SHA-256 " + hashHex + ") was uploaded to "
+                        + "the tablet and is staged for install. If this wasn't you, disable OTA updates "
+                        + "immediately from the dashboard and change the admin password.",
+                (success, error) -> Log.i(TAG, "Update-upload alert email: "
+                        + (success ? "sent" : "failed (" + error + ")")));
+
+        return newFixedLengthResponse(Response.Status.OK, "text/plain",
+                "Staged OK.\nsize=" + staged.length() + "\nsha256=" + hashHex
+                        + "\n\nCall POST /update/install (authenticated) to trigger the installer on the tablet.");
+    }
+
+    private Response handleInstallUpdate() {
+        if (!store.isOtaUpdatesEnabled()) {
+            return redirect("/");
+        }
+        java.io.File staged = UpdateInstaller.stagedFile(context);
+        if (!staged.exists()) {
+            return redirect("/");
+        }
+        boolean launched = UpdateInstaller.launchInstall(context, staged);
+        Log.i(TAG, "Install prompt " + (launched ? "triggered" : "FAILED to trigger") + " for staged build");
+        EmailSender.sendAsync(context, "App update install triggered",
+                "The install prompt for the staged app build was just triggered on the tablet.",
+                (success, error) -> Log.i(TAG, "Update-install alert email: "
+                        + (success ? "sent" : "failed (" + error + ")")));
+        return redirect("/");
+    }
+
+    private static String toHex(byte[] bytes) {
+        StringBuilder sb = new StringBuilder();
+        for (byte b : bytes) sb.append(String.format("%02x", b));
+        return sb.toString();
+    }
+
+    /** Avoids leaking token-match info via response-time differences. */
+    private static boolean constantTimeEquals(String a, String b) {
+        if (a == null || b == null) return false;
+        byte[] x = a.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] y = b.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        if (x.length != y.length) return false;
+        int result = 0;
+        for (int i = 0; i < x.length; i++) result |= x[i] ^ y[i];
+        return result == 0;
+    }
+
     private Response handleDisableAll(Map<String, String> params) {
         boolean disable = "1".equals(params.get("disabled"));
         store.setDisabledAll(disable);
@@ -541,9 +730,7 @@ public class AdminWebServer extends NanoHTTPD {
     private String randomToken() {
         byte[] bytes = new byte[24];
         new SecureRandom().nextBytes(bytes);
-        StringBuilder sb = new StringBuilder();
-        for (byte b : bytes) sb.append(String.format("%02x", b));
-        return sb.toString();
+        return toHex(bytes);
     }
 
     private Response redirect(String location) {
@@ -692,6 +879,22 @@ public class AdminWebServer extends NanoHTTPD {
                                 .atZone(java.time.ZoneId.systemDefault())
                                 .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
                         : "Quick lock active (until next scheduled time)");
+        boolean otaEnabled = store.isOtaUpdatesEnabled();
+        java.io.File stagedUpdate = UpdateInstaller.stagedFile(context);
+        boolean hasStagedUpdate = stagedUpdate.exists();
+        String otaStatusLine;
+        if (!otaEnabled) {
+            otaStatusLine = "OTA updates: disabled";
+        } else if (hasStagedUpdate) {
+            otaStatusLine = "A build is staged (" + (stagedUpdate.length() / 1024) + " KB) — ready to install.";
+        } else {
+            long tokenExpiry = store.getUpdateTokenExpiry();
+            otaStatusLine = tokenExpiry > System.currentTimeMillis()
+                    ? "Token emailed — valid until " + java.time.Instant.ofEpochMilli(tokenExpiry)
+                            .atZone(java.time.ZoneId.systemDefault())
+                            .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss"))
+                    : "No build staged, no pending token.";
+        }
         return layout("Screen Locker — Dashboard", "<div class='card'>"
                 + "<h1>Screen Locker</h1>"
                 + "<p class='muted'>Restrictions: " + (disabled ? "all DISABLED" : "active") + "</p>"
@@ -790,6 +993,41 @@ public class AdminWebServer extends NanoHTTPD {
                 + "onsubmit=\"return confirm('Turn off the web panel? You will need the tablet itself to turn it back on.')\">"
                 + "<button type='submit' class='danger'>Disable web panel</button>"
                 + "</form></div>"
+                + "<div class='card'>"
+                + "<h1>App updates (developer)</h1>"
+                + "<p class='muted'>Push a bugfix build without taking the tablet away from your kid. Off "
+                + "by default. Even when on, pushing a build needs this login session <em>and</em> a fresh "
+                + "one-time token sent to your recovery email — a leaked password alone isn't enough.</p>"
+                + "<form method='POST' action='/ota/toggle'>"
+                + "<input type='hidden' name='enabled' value='" + (otaEnabled ? "0" : "1") + "'>"
+                + "<button type='submit' class='" + (otaEnabled ? "danger" : "") + "'>"
+                + (otaEnabled ? "Disable OTA updates" : "Enable OTA updates") + "</button>"
+                + "</form>"
+                + (otaEnabled ? ("<p class='muted' style='margin-top:10px'>" + otaStatusLine + "</p>"
+                        + "<form method='POST' action='/update/request-token' style='margin-top:8px'>"
+                        + "<button type='submit'" + (store.isEmailConfigured() ? "" : " disabled") + ">"
+                        + "Email me an update token</button>"
+                        + "</form>"
+                        + (store.isEmailConfigured() ? "" : "<p class='muted'>Set up a recovery email above first.</p>")
+                        + (hasStagedUpdate
+                                ? "<form method='POST' action='/update/install' style='margin-top:8px' "
+                                        + "onsubmit=\"return confirm('Trigger the install prompt on the tablet now?')\">"
+                                        + "<button type='submit'>Install staged build now</button>"
+                                        + "</form>"
+                                : "")
+                        + "<details style='margin-top:12px'>"
+                        + "<summary class='muted' style='cursor:pointer'>How do I push a build?</summary>"
+                        + "<div style='margin-top:10px;font-size:13px;color:#444;line-height:1.5'>"
+                        + "<ol style='padding-left:18px;margin:8px 0'>"
+                        + "<li>Click \"Email me an update token\" above and check your email.</li>"
+                        + "<li>From a machine logged into this dashboard (so you have the session cookie), run:"
+                        + "<br><code style='word-break:break-all'>curl -T app-release.apk -H \"X-Update-Token: &lt;token&gt;\" "
+                        + "-b cookies.txt http://" + escapeHtml(WebServerService.getBoundAddress()) + "/update</code></li>"
+                        + "<li>Check the SHA-256 printed back matches your local build.</li>"
+                        + "<li>Click \"Install staged build now\" — the install prompt appears on the tablet; "
+                        + "one tap there finishes it (Android requires that regardless of how the file got there).</li>"
+                        + "</ol></div></details>") : "")
+                + "</div>"
                 + "<div class='card' style='border:1px dashed #dc2626'>"
                 + "<h1 style='color:#dc2626'>Danger zone</h1>"
                 + "<p class='muted'>Wipes every setting this app has stored — password, schedule, "

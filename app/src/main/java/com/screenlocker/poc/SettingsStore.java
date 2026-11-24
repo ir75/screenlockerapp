@@ -359,4 +359,40 @@ public class SettingsStore {
     public void setTourSeen(boolean seen) {
         prefs.edit().putBoolean("tour_seen", seen).apply();
     }
+
+    // ---- OTA app updates (developer feature): off by default, gated by a
+    // one-time emailed token on top of the admin session (see AdminWebServer
+    // /update*). ----
+
+    public boolean isOtaUpdatesEnabled() {
+        return prefs.getBoolean("ota_updates_enabled", false);
+    }
+
+    public void setOtaUpdatesEnabled(boolean enabled) {
+        prefs.edit().putBoolean("ota_updates_enabled", enabled).apply();
+    }
+
+    public String getUpdateToken() {
+        return prefs.getString("update_token", null);
+    }
+
+    public long getUpdateTokenExpiry() {
+        return prefs.getLong("update_token_expiry", 0);
+    }
+
+    public long getUpdateTokenLastSent() {
+        return prefs.getLong("update_token_last_sent", 0);
+    }
+
+    public void setUpdateToken(String token, long expiryMillis) {
+        prefs.edit()
+                .putString("update_token", token)
+                .putLong("update_token_expiry", expiryMillis)
+                .putLong("update_token_last_sent", System.currentTimeMillis())
+                .apply();
+    }
+
+    public void clearUpdateToken() {
+        prefs.edit().remove("update_token").remove("update_token_expiry").apply();
+    }
 }
