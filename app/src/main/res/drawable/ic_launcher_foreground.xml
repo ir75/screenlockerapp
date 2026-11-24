@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Clock face (screen-time schedule) + a padlock badge (locking it) — launcher icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- clock ring -->
+    <path
+        android:pathData="M29,46 A20,20 0 1,0 69,46 A20,20 0 1,0 29,46"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="6"
+        android:fillColor="#00000000" />
+    <!-- hour hand -->
+    <path
+        android:pathData="M49,46 L49,31"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <!-- minute hand -->
+    <path
+        android:pathData="M49,46 L62,52"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <!-- lock badge circle -->
+    <path
+        android:pathData="M55,70 A17,17 0 1,0 89,70 A17,17 0 1,0 55,70"
+        android:fillColor="#1D4ED8"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.5" />
+    <!-- lock shackle -->
+    <path
+        android:pathData="M65,68 A7,7 0 0 1 79,68"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <!-- lock body -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M65.5,68 L78.5,68 A2.5,2.5 0 0 1 81,70.5 L81,80.5 A2.5,2.5 0 0 1 78.5,83 L65.5,83 A2.5,2.5 0 0 1 63,80.5 L63,70.5 A2.5,2.5 0 0 1 65.5,68 Z" />
+</vector>
