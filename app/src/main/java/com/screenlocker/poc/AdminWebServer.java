@@ -48,6 +48,25 @@ public class AdminWebServer extends NanoHTTPD {
         this.store = new SettingsStore(context);
     }
 
+    // Routes reachable without an authenticated session. Everything else is
+    // protected by default (deny-by-default route table — P1 #9): a new case
+    // added to the switch below is automatically auth-checked unless someone
+    // deliberately adds it here, instead of the previous pattern of a
+    // copy-pasted `if (!authed) return redirect("/login")` at the top of
+    // every case, which a new route could easily be added without.
+    // /logout is listed because clearing an already-empty/foreign session is
+    // harmless either way, and forcing a logout via CSRF is not a privilege
+    // escalation — keeping it public preserves its existing "always safe to
+    // call" behavior.
+    // /update (the OTA upload) is deliberately NOT listed here — it still
+    // requires an authenticated session on top of its own one-time emailed
+    // token (handleUpdateUpload's X-Update-Token check). It's also naturally
+    // exempt from the CSRF check below since that only applies to POST and
+    // this route is PUT with a raw binary body, not a submittable HTML form.
+    private static final java.util.Set<String> PUBLIC_ROUTES = new java.util.HashSet<>(java.util.Arrays.asList(
+            "/login", "/forgot-password", "/forgot-password/request-code",
+            "/forgot-password/reset", "/logout"));
+
     @Override
     public Response serve(IHTTPSession session) {
         String uri = session.getUri();
@@ -62,6 +81,23 @@ public class AdminWebServer extends NanoHTTPD {
             }
 
             boolean authed = isAuthed(session);
+            boolean requiresAuth = !PUBLIC_ROUTES.contains(uri);
+
+            if (requiresAuth && !authed) return redirect("/login");
+
+            // CSRF (P1 #9): every state-changing POST on an authenticated
+            // route must carry the token minted at login — a defense-in-depth
+            // check independent of the SameSite=Strict session cookie, so a
+            // forged cross-site POST is rejected even if some browser's
+            // SameSite handling is ever bypassed or downgraded.
+            if (requiresAuth && method == Method.POST) {
+                String csrf = params.get("csrf");
+                String expected = store.getCsrfToken();
+                if (expected == null || !expected.equals(csrf)) {
+                    return newFixedLengthResponse(Response.Status.FORBIDDEN, "text/plain",
+                            "Invalid or expired form — reload the page and try again.");
+                }
+            }
 
             switch (uri) {
                 case "/login":
@@ -86,79 +122,60 @@ public class AdminWebServer extends NanoHTTPD {
                     }
                     break;
                 case "/":
-                    if (!authed) return redirect("/login");
                     store.touchSession(System.currentTimeMillis());
                     return page(dashboardHtml());
                 case "/quicklock":
-                    if (!authed) return redirect("/login");
                     if (method == Method.POST) return handleQuickLock(params);
                     break;
                 case "/quicklock/stop":
-                    if (!authed) return redirect("/login");
                     if (method == Method.POST) return handleQuickLockStop();
                     break;
                 case "/disable-all":
-                    if (!authed) return redirect("/login");
                     if (method == Method.POST) return handleDisableAll(params);
                     break;
                 case "/disable-webserver":
-                    if (!authed) return redirect("/login");
                     if (method == Method.POST) return handleDisableWebServer();
                     break;
                 case "/schedule":
-                    if (!authed) return redirect("/login");
                     if (method == Method.POST) return handleScheduleSave(params);
                     return page(scheduleHtml(null));
                 case "/bonus":
-                    if (!authed) return redirect("/login");
                     if (method == Method.POST) return handleBonus(params);
                     break;
                 case "/appearance":
-                    if (!authed) return redirect("/login");
                     if (method == Method.POST) return handleAppearance(params);
                     break;
                 case "/quicklock/templates":
-                    if (!authed) return redirect("/login");
                     if (method == Method.POST) return handleSaveTemplates(params);
                     break;
                 case "/language":
-                    if (!authed) return redirect("/login");
                     if (method == Method.POST) return handleLanguage(params);
                     break;
                 case "/child-age":
-                    if (!authed) return redirect("/login");
                     if (method == Method.POST) return handleChildAge(params);
                     break;
                 case "/email":
-                    if (!authed) return redirect("/login");
                     if (method == Method.POST) return handleEmail(params);
                     break;
                 case "/factory-reset":
-                    if (!authed) return redirect("/login");
                     if (method == Method.POST) return handleFactoryReset();
                     break;
                 case "/ota/toggle":
-                    if (!authed) return redirect("/login");
                     if (method == Method.POST) return handleOtaToggle(params);
                     break;
                 case "/mdns/toggle":
-                    if (!authed) return redirect("/login");
                     if (method == Method.POST) return handleMdnsToggle(params);
                     break;
                 case "/mdns/hostname":
-                    if (!authed) return redirect("/login");
                     if (method == Method.POST) return handleMdnsHostname(params);
                     break;
                 case "/update/request-token":
-                    if (!authed) return redirect("/login");
                     if (method == Method.POST) return handleRequestUpdateToken();
                     break;
                 case "/update":
-                    if (!authed) return redirect("/login");
                     if (method == Method.PUT) return handleUpdateUpload(session);
                     break;
                 case "/update/install":
-                    if (!authed) return redirect("/login");
                     if (method == Method.POST) return handleInstallUpdate();
                     break;
                 default:
@@ -221,7 +238,7 @@ public class AdminWebServer extends NanoHTTPD {
             if (ok) {
                 store.resetLockout();
                 String token = randomToken();
-                store.setSession(token, now);
+                store.setSession(token, randomToken(), now);
                 Response resp = redirect("/");
                 resp.addHeader("Set-Cookie", COOKIE_NAME + "=" + token + "; Path=/; HttpOnly; SameSite=Strict");
                 return resp;
@@ -818,6 +835,11 @@ public class AdminWebServer extends NanoHTTPD {
         return toHex(bytes);
     }
 
+    /** Hidden field every authenticated POST form must include (P1 #9). */
+    private String csrfField() {
+        return "<input type='hidden' name='csrf' value='" + escapeHtml(store.getCsrfToken()) + "'>";
+    }
+
     private Response redirect(String location) {
         Response resp = newFixedLengthResponse(Response.Status.REDIRECT, "text/plain", "");
         resp.addHeader("Location", location);
@@ -997,14 +1019,14 @@ public class AdminWebServer extends NanoHTTPD {
                 + "</div>"
                 + "<div class='card'>"
                 + "<h1>Bonus time</h1>"
-                + "<form method='POST' action='/bonus'>"
+                + "<form method='POST' action='/bonus'>" + csrfField()
                 + "<label>Extra minutes (one-off, doesn't change the schedule)</label>"
                 + "<input type='text' name='minutes' value='30'>"
                 + "<button type='submit'>Grant bonus time</button>"
                 + "</form></div>"
                 + "<div class='card'>"
                 + "<h1>Quick lock</h1>"
-                + "<form method='POST' action='/quicklock'>"
+                + "<form method='POST' action='/quicklock'>" + csrfField()
                 + "<label>Message shown on the lock screen</label>"
                 + "<input type='text' name='text' id='quicklock_text' value='" + quickLockText + "'>"
                 + "<label>Or pick a saved template</label>"
@@ -1016,12 +1038,12 @@ public class AdminWebServer extends NanoHTTPD {
                 + "<input type='number' name='minutes' min='0' placeholder='e.g. 15'>"
                 + "<button type='submit'>Lock now</button>"
                 + "</form>"
-                + "<form method='POST' action='/quicklock/stop' style='margin-top:8px'>"
+                + "<form method='POST' action='/quicklock/stop' style='margin-top:8px'>" + csrfField()
                 + "<button type='submit' class='danger'>Unlock</button>"
                 + "</form>"
                 + "<details style='margin-top:12px'>"
                 + "<summary class='muted' style='cursor:pointer'>Edit saved templates</summary>"
-                + "<form method='POST' action='/quicklock/templates'>"
+                + "<form method='POST' action='/quicklock/templates'>" + csrfField()
                 + "<label>One per line</label>"
                 + "<textarea name='templates' rows='4' style='width:100%;box-sizing:border-box;padding:8px;"
                 + "border:1px solid #ccc;border-radius:4px;font-family:inherit'>"
@@ -1031,7 +1053,7 @@ public class AdminWebServer extends NanoHTTPD {
                 + "</div>"
                 + "<div class='card'>"
                 + "<h1>Lock screen appearance</h1>"
-                + "<form method='POST' action='/appearance'>"
+                + "<form method='POST' action='/appearance'>" + csrfField()
                 + "<label>Background color</label><input type='color' name='bg' value='"
                 + colorToHex(store.getLockBgColor()) + "'>"
                 + "<label>Text color</label><input type='color' name='text' value='"
@@ -1041,14 +1063,14 @@ public class AdminWebServer extends NanoHTTPD {
                 + "</form></div>"
                 + "<div class='card'>"
                 + "<h1>Recovery math difficulty</h1>"
-                + "<form method='POST' action='/child-age'>"
+                + "<form method='POST' action='/child-age'>" + csrfField()
                 + "<label>Child's age</label>"
                 + "<input type='number' name='child_age' min='3' max='17' value='" + store.getChildAge() + "'>"
                 + "<button type='submit'>Save</button>"
                 + "</form></div>"
                 + "<div class='card'>"
                 + "<h1>Lock screen language</h1>"
-                + "<form method='POST' action='/language'>"
+                + "<form method='POST' action='/language'>" + csrfField()
                 + "<select name='lang'>" + languageOptionsHtml(store.getLockLanguage()) + "</select>"
                 + "<button type='submit'>Save language</button>"
                 + "</form></div>"
@@ -1057,7 +1079,7 @@ public class AdminWebServer extends NanoHTTPD {
                 + "<p class='muted'>" + (store.isEmailConfigured()
                     ? "Currently set to " + escapeHtml(store.getRecoveryEmail()) + ". Save new details below to change it."
                     : "Not set up yet — lets you recover a forgotten password and get alerted about lockouts.") + "</p>"
-                + "<form method='POST' action='/email'>"
+                + "<form method='POST' action='/email'>" + csrfField()
                 + emailSetupInstructionsHtml()
                 + "<label>Recovery email (where alerts go)</label><input type='text' name='email' placeholder='you@example.com'>"
                 + "<label>Resend API key</label><input type='password' name='app_password' placeholder='re_...'>"
@@ -1066,7 +1088,7 @@ public class AdminWebServer extends NanoHTTPD {
                 + "<div class='card'>"
                 + "<h1>Hand off to someone else</h1>"
                 + "<p class='muted'>Disables all restrictions until you turn this back on.</p>"
-                + "<form method='POST' action='/disable-all'>"
+                + "<form method='POST' action='/disable-all'>" + csrfField()
                 + "<input type='hidden' name='disabled' value='" + (disabled ? "0" : "1") + "'>"
                 + "<button type='submit' class='" + (disabled ? "" : "danger") + "'>"
                 + (disabled ? "Re-enable restrictions" : "Disable everything") + "</button>"
@@ -1078,6 +1100,7 @@ public class AdminWebServer extends NanoHTTPD {
                 + "own Admin panel (there is no remote way back on).</p>"
                 + "<form method='POST' action='/disable-webserver' "
                 + "onsubmit=\"return confirm('Turn off the web panel? You will need the tablet itself to turn it back on.')\">"
+                + csrfField()
                 + "<button type='submit' class='danger'>Disable web panel</button>"
                 + "</form></div>"
                 + "<div class='card'>"
@@ -1085,12 +1108,12 @@ public class AdminWebServer extends NanoHTTPD {
                 + "<p class='muted'>Reach this panel by name instead of typing the IP address — e.g. "
                 + "http://" + escapeHtml(store.getMdnsHostname()) + ".local:" + WebServerService.PORT
                 + " — from any device on the same network. Off by default.</p>"
-                + "<form method='POST' action='/mdns/toggle'>"
+                + "<form method='POST' action='/mdns/toggle'>" + csrfField()
                 + "<input type='hidden' name='enabled' value='" + (mdnsEnabled ? "0" : "1") + "'>"
                 + "<button type='submit' class='" + (mdnsEnabled ? "danger" : "") + "'>"
                 + (mdnsEnabled ? "Disable easier address" : "Enable easier address") + "</button>"
                 + "</form>"
-                + (mdnsEnabled ? ("<form method='POST' action='/mdns/hostname' style='margin-top:8px'>"
+                + (mdnsEnabled ? ("<form method='POST' action='/mdns/hostname' style='margin-top:8px'>" + csrfField()
                         + "<label>Name</label>"
                         + "<input type='text' name='hostname' value='" + escapeHtml(store.getMdnsHostname()) + "'>"
                         + "<button type='submit'>Save name</button>"
@@ -1104,13 +1127,13 @@ public class AdminWebServer extends NanoHTTPD {
                 + "<p class='muted'>Push a bugfix build without taking the tablet away from your kid. Off "
                 + "by default. Even when on, pushing a build needs this login session <em>and</em> a fresh "
                 + "one-time token sent to your recovery email — a leaked password alone isn't enough.</p>"
-                + "<form method='POST' action='/ota/toggle'>"
+                + "<form method='POST' action='/ota/toggle'>" + csrfField()
                 + "<input type='hidden' name='enabled' value='" + (otaEnabled ? "0" : "1") + "'>"
                 + "<button type='submit' class='" + (otaEnabled ? "danger" : "") + "'>"
                 + (otaEnabled ? "Disable OTA updates" : "Enable OTA updates") + "</button>"
                 + "</form>"
                 + (otaEnabled ? ("<p class='muted' style='margin-top:10px'>" + otaStatusLine + "</p>"
-                        + "<form method='POST' action='/update/request-token' style='margin-top:8px'>"
+                        + "<form method='POST' action='/update/request-token' style='margin-top:8px'>" + csrfField()
                         + "<button type='submit'" + (store.isEmailConfigured() ? "" : " disabled") + ">"
                         + "Email me an update token</button>"
                         + "</form>"
@@ -1118,6 +1141,7 @@ public class AdminWebServer extends NanoHTTPD {
                         + (hasStagedUpdate
                                 ? "<form method='POST' action='/update/install' style='margin-top:8px' "
                                         + "onsubmit=\"return confirm('Trigger the install prompt on the tablet now?')\">"
+                                        + csrfField()
                                         + "<button type='submit'>Install staged build now</button>"
                                         + "</form>"
                                 : "")
@@ -1147,6 +1171,7 @@ public class AdminWebServer extends NanoHTTPD {
                 + "Device Admin and overlay permissions are not affected.</p>"
                 + "<form method='POST' action='/factory-reset' "
                 + "onsubmit=\"return confirm('Wipe all Screen Locker settings and start over? This cannot be undone.')\">"
+                + csrfField()
                 + "<button type='submit' class='danger'>Factory reset</button>"
                 + "</form></div>");
     }
@@ -1211,7 +1236,7 @@ public class AdminWebServer extends NanoHTTPD {
                 + "<p class='muted'>Unchecked days have no restriction (screen always available). "
                 + "Outside the checked window, the tablet locks automatically.</p>"
                 + msgHtml
-                + "<form method='POST' action='/schedule'>"
+                + "<form method='POST' action='/schedule'>" + csrfField()
                 + rows
                 + "<button type='submit' style='margin-top:8px'>Save schedule</button>"
                 + "</form>"

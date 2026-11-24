@@ -27,6 +27,7 @@ public class SettingsStore {
     private static final String KEY_WEBSERVER_DISABLED = "webserver_disabled";
     private static final String KEY_SESSION_TOKEN = "session_token";
     private static final String KEY_SESSION_LAST_ACTIVE = "session_last_active";
+    private static final String KEY_CSRF_TOKEN = "csrf_token";
 
     private final SharedPreferences prefs;
 
@@ -118,9 +119,18 @@ public class SettingsStore {
         return prefs.getLong(KEY_SESSION_LAST_ACTIVE, 0);
     }
 
-    public void setSession(String token, long lastActiveMillis) {
+    public String getCsrfToken() {
+        return prefs.getString(KEY_CSRF_TOKEN, null);
+    }
+
+    /** csrfToken is generated once per login alongside the session token
+     * itself (spec/P1 #9: a per-form CSRF token, not just the SameSite
+     * cookie, so every state-changing admin action is covered even if a
+     * browser's SameSite handling is ever downgraded or bypassed). */
+    public void setSession(String token, String csrfToken, long lastActiveMillis) {
         prefs.edit()
                 .putString(KEY_SESSION_TOKEN, token)
+                .putString(KEY_CSRF_TOKEN, csrfToken)
                 .putLong(KEY_SESSION_LAST_ACTIVE, lastActiveMillis)
                 .apply();
     }
@@ -132,6 +142,7 @@ public class SettingsStore {
     public void clearSession() {
         prefs.edit()
                 .remove(KEY_SESSION_TOKEN)
+                .remove(KEY_CSRF_TOKEN)
                 .remove(KEY_SESSION_LAST_ACTIVE)
                 .apply();
     }
