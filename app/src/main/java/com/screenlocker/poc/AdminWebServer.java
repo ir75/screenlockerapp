@@ -123,6 +123,14 @@ public class AdminWebServer extends NanoHTTPD {
                     if (!authed) return redirect("/login");
                     if (method == Method.POST) return handleOtaToggle(params);
                     break;
+                case "/mdns/toggle":
+                    if (!authed) return redirect("/login");
+                    if (method == Method.POST) return handleMdnsToggle(params);
+                    break;
+                case "/mdns/hostname":
+                    if (!authed) return redirect("/login");
+                    if (method == Method.POST) return handleMdnsHostname(params);
+                    break;
                 case "/update/request-token":
                     if (!authed) return redirect("/login");
                     if (method == Method.POST) return handleRequestUpdateToken();
@@ -558,6 +566,30 @@ public class AdminWebServer extends NanoHTTPD {
         return redirect("/");
     }
 
+    // ---- mDNS "easier address" (spec 3.11) ----
+
+    private Response handleMdnsToggle(Map<String, String> params) {
+        boolean enable = "1".equals(params.get("enabled"));
+        store.setMdnsEnabled(enable);
+        if (enable) {
+            MdnsAdvertiser.start(context, store.getMdnsHostname(), WebServerService.PORT);
+        } else {
+            MdnsAdvertiser.stop();
+        }
+        Log.i(TAG, "mDNS " + (enable ? "enabled" : "disabled") + " from dashboard");
+        return redirect("/");
+    }
+
+    private Response handleMdnsHostname(Map<String, String> params) {
+        String sanitized = MdnsAdvertiser.sanitizeHostname(params.get("hostname"));
+        store.setMdnsHostname(sanitized);
+        if (store.isMdnsEnabled()) {
+            MdnsAdvertiser.start(context, sanitized, WebServerService.PORT);
+        }
+        Log.i(TAG, "mDNS hostname set to " + sanitized);
+        return redirect("/");
+    }
+
     private Response handleRequestUpdateToken() {
         if (!store.isOtaUpdatesEnabled() || !store.isEmailConfigured()) {
             return redirect("/");
@@ -569,9 +601,17 @@ public class AdminWebServer extends NanoHTTPD {
         String token = randomToken();
         store.setUpdateToken(token, System.currentTimeMillis() + UPDATE_TOKEN_TTL_MS);
         String addr = WebServerService.getBoundAddress();
+        String mdnsAddr = WebServerService.getBoundMdnsAddress();
+        // The upload command always uses the raw IP, not the mDNS name — curl
+        // on the sender's machine shouldn't depend on local-network mDNS
+        // resolution actually being set up there too.
         String curlLine = addr != null
                 ? "curl -T your-build.apk -H \"X-Update-Token: " + token + "\" -b cookies.txt http://" + addr + "/update"
                 : "curl -T your-build.apk -H \"X-Update-Token: " + token + "\" -b cookies.txt http://<tablet-ip>:8080/update";
+        String mdnsNote = mdnsAddr != null
+                ? "\n(Browser-only shortcut: the dashboard is also reachable at http://" + mdnsAddr
+                        + " — the curl command above still uses the IP directly, for reliability.)\n"
+                : "";
         EmailSender.sendAsync(context, "Your one-time app-update token",
                 "Your one-time token to push a new app build to the tablet is:\n\n" + token
                         + "\n\nIt expires in 10 minutes and works once. Steps to push and install a build:\n\n"
@@ -580,8 +620,8 @@ public class AdminWebServer extends NanoHTTPD {
                         + "2. Upload the build:\n   " + curlLine + "\n"
                         + "3. Check the SHA-256 printed back matches your local build.\n"
                         + "4. On the dashboard, click \"Install staged build now\" — then confirm the one "
-                        + "install prompt that appears on the tablet itself.\n\n"
-                        + "If you didn't request this, disable OTA updates from the dashboard and change "
+                        + "install prompt that appears on the tablet itself.\n" + mdnsNote
+                        + "\nIf you didn't request this, disable OTA updates from the dashboard and change "
                         + "the admin password.",
                 (success, error) -> Log.i(TAG, "Update token email: "
                         + (success ? "sent" : "failed (" + error + ")")));
@@ -890,6 +930,8 @@ public class AdminWebServer extends NanoHTTPD {
                                 .atZone(java.time.ZoneId.systemDefault())
                                 .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
                         : "Quick lock active (until next scheduled time)");
+        boolean mdnsEnabled = store.isMdnsEnabled();
+        String mdnsAddr = WebServerService.getBoundMdnsAddress();
         boolean otaEnabled = store.isOtaUpdatesEnabled();
         java.io.File stagedUpdate = UpdateInstaller.stagedFile(context);
         boolean hasStagedUpdate = stagedUpdate.exists();
@@ -1005,6 +1047,25 @@ public class AdminWebServer extends NanoHTTPD {
                 + "<button type='submit' class='danger'>Disable web panel</button>"
                 + "</form></div>"
                 + "<div class='card'>"
+                + "<h1>Easier address (mDNS)</h1>"
+                + "<p class='muted'>Reach this panel by name instead of typing the IP address — e.g. "
+                + "http://" + escapeHtml(store.getMdnsHostname()) + ".local:" + WebServerService.PORT
+                + " — from any device on the same network. Off by default.</p>"
+                + "<form method='POST' action='/mdns/toggle'>"
+                + "<input type='hidden' name='enabled' value='" + (mdnsEnabled ? "0" : "1") + "'>"
+                + "<button type='submit' class='" + (mdnsEnabled ? "danger" : "") + "'>"
+                + (mdnsEnabled ? "Disable easier address" : "Enable easier address") + "</button>"
+                + "</form>"
+                + (mdnsEnabled ? ("<form method='POST' action='/mdns/hostname' style='margin-top:8px'>"
+                        + "<label>Name</label>"
+                        + "<input type='text' name='hostname' value='" + escapeHtml(store.getMdnsHostname()) + "'>"
+                        + "<button type='submit'>Save name</button>"
+                        + "</form>"
+                        + "<p class='muted' style='margin-top:10px'>" + (mdnsAddr != null
+                                ? "Currently reachable at http://" + escapeHtml(mdnsAddr)
+                                : "Starting…") + "</p>") : "")
+                + "</div>"
+                + "<div class='card'>"
                 + "<h1>App updates (developer)</h1>"
                 + "<p class='muted'>Push a bugfix build without taking the tablet away from your kid. Off "
                 + "by default. Even when on, pushing a build needs this login session <em>and</em> a fresh "
@@ -1037,7 +1098,13 @@ public class AdminWebServer extends NanoHTTPD {
                         + "<li>Check the SHA-256 printed back matches your local build.</li>"
                         + "<li>Click \"Install staged build now\" — the install prompt appears on the tablet; "
                         + "one tap there finishes it (Android requires that regardless of how the file got there).</li>"
-                        + "</ol></div></details>") : "")
+                        + "</ol>"
+                        + (WebServerService.getBoundMdnsAddress() != null
+                                ? "<p>The curl command uses the IP directly for reliability — but you can still "
+                                        + "just <em>browse</em> to http://" + escapeHtml(WebServerService.getBoundMdnsAddress())
+                                        + " from anywhere else on the network.</p>"
+                                : "")
+                        + "</div></details>") : "")
                 + "</div>"
                 + "<div class='card' style='border:1px dashed #dc2626'>"
                 + "<h1 style='color:#dc2626'>Danger zone</h1>"

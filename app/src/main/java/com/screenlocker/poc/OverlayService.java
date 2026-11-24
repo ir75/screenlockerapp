@@ -206,7 +206,7 @@ public class OverlayService extends Service {
 
         addressLabel = new TextView(this);
         String addr = WebServerService.getBoundAddress();
-        addressLabel.setText(addr != null ? "http://" + addr : "Web server: off");
+        addressLabel.setText(addr != null ? WebServerService.formatAddresses() : "Web server: off");
         addressLabel.setTextColor(Color.LTGRAY);
         addressLabel.setTextSize(14);
         addressLabel.setPadding(16, 16, 16, 16);

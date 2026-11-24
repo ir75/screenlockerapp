@@ -274,7 +274,7 @@ public class AdminActivity extends Activity {
                 ? new java.util.Date(store.getBonusUntil()) : "none"));
         disableAllButton.setText(disabled ? "Re-enable restrictions" : "Disable everything");
         String addr = WebServerService.getBoundAddress();
-        webAddressText.setText(addr != null ? "Currently running at http://" + addr : "Currently stopped");
+        webAddressText.setText(addr != null ? "Currently running at " + WebServerService.formatAddresses() : "Currently stopped");
         refreshAppearanceButtons();
     }
 

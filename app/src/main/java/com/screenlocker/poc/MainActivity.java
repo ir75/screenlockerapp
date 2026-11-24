@@ -305,7 +305,7 @@ public class MainActivity extends Activity {
             return;
         }
         String addr = WebServerService.getBoundAddress();
-        addressText.setText(addr != null ? "http://" + addr : "Starting web admin panel…");
+        addressText.setText(addr != null ? WebServerService.formatAddresses() : "Starting web admin panel…");
         connectPoll.postDelayed(() -> pollConnectScreen(addressText), 1500);
     }
 
@@ -356,7 +356,7 @@ public class MainActivity extends Activity {
             homeStatusText.setText("Status: active\nStarting web admin panel…");
             return;
         }
-        homeStatusText.setText("Status: active\nWeb admin panel: http://" + addr);
+        homeStatusText.setText("Status: active\nWeb admin panel: " + WebServerService.formatAddresses());
     }
 
     // ---- Small view-building helpers (programmatic UI, no XML layouts in this app) ----

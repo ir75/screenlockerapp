@@ -24,6 +24,24 @@ public class WebServerService extends Service {
         return boundIp != null ? boundIp + ":" + PORT : null;
     }
 
+    /** Non-null only while mDNS (spec 3.11) is enabled and actively advertising. */
+    public static String getBoundMdnsAddress() {
+        String host = MdnsAdvertiser.getActiveHostname();
+        return (host != null && boundIp != null) ? host + ".local:" + PORT : null;
+    }
+
+    /**
+     * "http://ip:port" plus " or http://hostname.local:port" whenever mDNS is
+     * on — the one place that decides whether the second address shows up
+     * anywhere at all, so every display spot stays in sync automatically.
+     */
+    public static String formatAddresses() {
+        if (boundIp == null) return null;
+        String ipPart = "http://" + getBoundAddress();
+        String mdnsAddr = getBoundMdnsAddress();
+        return mdnsAddr != null ? ipPart + " or http://" + mdnsAddr : ipPart;
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
@@ -37,6 +55,7 @@ public class WebServerService extends Service {
             // every path funnels through creating this service.
             Log.i(TAG, "Web server disabled by parent — not starting");
             boundIp = null;
+            MdnsAdvertiser.stop();
             stopNeverStarted();
             return;
         }
@@ -45,6 +64,7 @@ public class WebServerService extends Service {
         if (ip == null) {
             Log.w(TAG, "No Wi-Fi IP found — not starting web server");
             boundIp = null;
+            MdnsAdvertiser.stop();
             stopNeverStarted();
             return;
         }
@@ -56,6 +76,10 @@ public class WebServerService extends Service {
             server.start();
             boundIp = ip;
             Log.i(TAG, "Web server started at http://" + ip + ":" + PORT);
+            SettingsStore store = new SettingsStore(this);
+            if (store.isMdnsEnabled()) {
+                MdnsAdvertiser.start(this, store.getMdnsHostname(), PORT);
+            }
         } catch (Exception e) {
             Log.e(TAG, "Failed to start web server", e);
             boundIp = null;
@@ -80,6 +104,7 @@ public class WebServerService extends Service {
         if (server != null) {
             server.stop();
         }
+        MdnsAdvertiser.stop();
         boundIp = null;
         Log.i(TAG, "Web server stopped");
     }

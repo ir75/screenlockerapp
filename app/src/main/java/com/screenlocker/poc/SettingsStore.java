@@ -395,4 +395,23 @@ public class SettingsStore {
     public void clearUpdateToken() {
         prefs.edit().remove("update_token").remove("update_token_expiry").apply();
     }
+
+    // ---- mDNS (spec 3.11): off by default, lets the web panel be reached as
+    // <hostname>.local instead of a raw IP. ----
+
+    public boolean isMdnsEnabled() {
+        return prefs.getBoolean("mdns_enabled", false);
+    }
+
+    public void setMdnsEnabled(boolean enabled) {
+        prefs.edit().putBoolean("mdns_enabled", enabled).apply();
+    }
+
+    public String getMdnsHostname() {
+        return prefs.getString("mdns_hostname", "screenlocker");
+    }
+
+    public void setMdnsHostname(String hostname) {
+        prefs.edit().putString("mdns_hostname", hostname).apply();
+    }
 }
