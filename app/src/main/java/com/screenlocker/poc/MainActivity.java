@@ -75,6 +75,13 @@ public class MainActivity extends Activity {
             refreshHomeStatus();
         } else if (stage == Stage.CONNECT) {
             pollConnectScreen(connectAddressText);
+        } else if (stage == Stage.PERMISSIONS) {
+            // Granting just one of several permissions (e.g. Device Admin,
+            // then going back to also grant Overlay) doesn't change the
+            // overall stage by itself, so the branch above never fires —
+            // without this, the row you just granted would keep showing a
+            // stale "Grant" button until some other stage change rebuilt it.
+            showPermissionsScreen();
         }
     }
 
@@ -113,24 +120,34 @@ public class MainActivity extends Activity {
                 + "to be able to lock the tablet."));
 
         root.addView(permissionRow("Device Admin (required)",
-                dpm.isAdminActive(adminComponent), this::requestDeviceAdmin));
+                dpm.isAdminActive(adminComponent), this::requestDeviceAdmin,
+                R.drawable.hint_device_admin,
+                "A system screen like this will appear — tap \"Activate this device admin app.\""));
         root.addView(permissionRow("Display over other apps (required)",
                 Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this),
-                this::requestOverlayPermission));
+                this::requestOverlayPermission,
+                R.drawable.hint_overlay,
+                "A system screen like this will appear — turn on \"Allow display over other apps.\""));
         root.addView(permissionRow("Notification access (optional — pauses video/audio on lock)",
                 notificationAccessGranted(),
-                () -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))));
+                () -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)),
+                R.drawable.hint_notification,
+                "A system screen like this will appear — turn on \"Allow notification access.\""));
 
         root.addView(muted("Moves on automatically once both required permissions are granted."));
 
         setContentView(scrollable(root));
     }
 
-    private LinearLayout permissionRow(String label, boolean granted, Runnable onGrant) {
+    private LinearLayout permissionRow(String label, boolean granted, Runnable onGrant,
+            int hintImageRes, String hintCaption) {
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(0, 16, 0, 16);
+
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, 16, 0, 16);
 
         TextView text = new TextView(this);
         text.setText(label + (granted ? "  ✓" : ""));
@@ -145,7 +162,50 @@ public class MainActivity extends Activity {
             grant.setOnClickListener(v -> onGrant.run());
             row.addView(grant);
         }
-        return row;
+        container.addView(row);
+
+        if (!granted) {
+            container.addView(collapsibleHint(hintImageRes, hintCaption));
+        }
+        return container;
+    }
+
+    /** Collapsed by default — a "Show me how" toggle that reveals a real
+     * screenshot of the system screen the parent is about to see. */
+    private LinearLayout collapsibleHint(int imageRes, String caption) {
+        LinearLayout hintBlock = new LinearLayout(this);
+        hintBlock.setOrientation(LinearLayout.VERTICAL);
+
+        TextView toggle = new TextView(this);
+        toggle.setText("Show me how  ▾");
+        toggle.setTextColor(Color.parseColor("#2563EB"));
+        toggle.setPadding(0, 4, 0, 4);
+        hintBlock.addView(toggle);
+
+        ImageView image = new ImageView(this);
+        image.setImageResource(imageRes);
+        image.setAdjustViewBounds(true);
+        image.setVisibility(View.GONE);
+        LinearLayout.LayoutParams imageParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        imageParams.topMargin = 8;
+        hintBlock.addView(image, imageParams);
+
+        TextView captionText = new TextView(this);
+        captionText.setText(caption);
+        captionText.setTextColor(Color.DKGRAY);
+        captionText.setTextSize(13);
+        captionText.setPadding(0, 8, 0, 0);
+        captionText.setVisibility(View.GONE);
+        hintBlock.addView(captionText);
+
+        toggle.setOnClickListener(v -> {
+            boolean expanding = image.getVisibility() == View.GONE;
+            image.setVisibility(expanding ? View.VISIBLE : View.GONE);
+            captionText.setVisibility(expanding ? View.VISIBLE : View.GONE);
+            toggle.setText(expanding ? "Hide  ▴" : "Show me how  ▾");
+        });
+        return hintBlock;
     }
 
     private void requestDeviceAdmin() {
