@@ -24,12 +24,39 @@ For the full technical spec, every design decision, and the complete development
 
 ## Installing on the tablet
 
-1. Download the latest release APK (see [Releases](https://github.com/ir75/screenlockerapp/releases)) to the tablet, e.g. by opening the link in the tablet's browser.
-2. Open the downloaded file and allow installing from this source when prompted.
-3. Launch the app and grant the two requested permissions (Device Admin, display-over-other-apps). A third, "Notification access," is optional — it lets the lock screen pause video/audio in other apps.
-4. The tablet will show a **CONNECT** screen with a web address. Open that address from your phone or laptop (same Wi-Fi) to set the admin password and finish setup. The tablet switches itself over automatically the moment setup is done — no need to touch it again.
+1. Download the latest release APK (see [Releases](https://github.com/ir75/screenlockerapp/releases)) to the tablet, e.g. by opening the link in the tablet's browser, then confirm the install prompt.
 
-From then on, everything — schedule, appearance, recovery email, and the optional features above — lives in that web dashboard.
+   <img src="docs/images/03-install-confirm.png" width="500" alt="Install confirmation">
+
+2. Launch the app. A short welcome screen explains what's coming (skippable):
+
+   <img src="docs/images/01-welcome-tour.png" width="260" alt="Welcome tour">
+
+3. Grant the two requested permissions (Device Admin, display-over-other-apps) — each has a "Show me how" link with a screenshot of the exact system screen you'll see. A third, "Notification access," is optional — it lets the lock screen pause video/audio in other apps. Nothing here needs to be redone later; it's also reachable afterward from the local Admin panel's "Review app permissions" button.
+4. The tablet then shows a **CONNECT** screen with a web address:
+
+   <img src="docs/images/02-connect-screen.png" width="500" alt="Connect screen">
+
+   Open that address from your phone or laptop (same Wi-Fi) to set the admin password and finish setup. The tablet switches itself over automatically the moment setup is done — no need to touch it again.
+
+From then on, everything — schedule, appearance, recovery email, and the optional features above — lives in that web dashboard, reachable from the home screen icon:
+
+<img src="docs/images/06-home-screen-icon.png" width="260" alt="Home screen icon">
+
+## Uninstalling
+
+Because the app registers as a Device Admin (so a kid can't just force-stop it), a plain uninstall won't work until that's deactivated — Android handles this as one combined step, not two:
+
+1. Settings → Apps → Screen Locker → **Uninstall**.
+2. Android recognizes it's an active admin and shows this screen instead of uninstalling right away — tap **"Deactivate & uninstall"**:
+
+   <img src="docs/images/04-uninstall-deactivate.png" width="500" alt="Deactivate and uninstall">
+
+3. Confirm the uninstall:
+
+   <img src="docs/images/05-uninstall-confirm.png" width="500" alt="Confirm uninstall">
+
+This also removes all of the app's own settings (password, schedule, recovery email, etc.) — there's nothing left behind to clean up separately.
 
 ## Recovering access
 
