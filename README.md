@@ -24,7 +24,7 @@ For the full technical spec, every design decision, and the complete development
 
 ## Installing on the tablet
 
-1. Download the latest release APK (see [Releases](../../releases)) to the tablet, e.g. by opening the link in the tablet's browser.
+1. Download the latest release APK (see [Releases](https://github.com/ir75/screenlockerapp/releases)) to the tablet, e.g. by opening the link in the tablet's browser.
 2. Open the downloaded file and allow installing from this source when prompted.
 3. Launch the app and grant the two requested permissions (Device Admin, display-over-other-apps). A third, "Notification access," is optional — it lets the lock screen pause video/audio in other apps.
 4. The tablet will show a **CONNECT** screen with a web address. Open that address from your phone or laptop (same Wi-Fi) to set the admin password and finish setup. The tablet switches itself over automatically the moment setup is done — no need to touch it again.
