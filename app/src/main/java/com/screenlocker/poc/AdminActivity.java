@@ -32,6 +32,7 @@ public class AdminActivity extends Activity {
     private SettingsStore store;
     private TextView statusText;
     private EditText quickLockInput;
+    private EditText quickLockMinutesInput;
     private EditText bonusInput;
     private Button bgButton;
     private Button textColorButton;
@@ -61,6 +62,9 @@ public class AdminActivity extends Activity {
         quickLockInput.setHint("Message shown on the lock screen");
         quickLockInput.setText(store.getQuickLockText());
         root.addView(quickLockInput);
+        quickLockMinutesInput = new EditText(this);
+        quickLockMinutesInput.setHint("Duration in minutes (optional — blank = until next scheduled time)");
+        root.addView(quickLockMinutesInput);
         LinearLayout quickLockRow = new LinearLayout(this);
         Button lockNow = new Button(this);
         lockNow.setText("Lock now");
@@ -68,6 +72,14 @@ public class AdminActivity extends Activity {
             String text = quickLockInput.getText().toString();
             if (!text.trim().isEmpty()) store.setQuickLockText(text);
             store.setForcedLock(true);
+            int minutes;
+            try {
+                minutes = Integer.parseInt(quickLockMinutesInput.getText().toString().trim());
+            } catch (NumberFormatException e) {
+                minutes = 0;
+            }
+            minutes = Math.max(0, Math.min(minutes, 24 * 60));
+            store.setForcedLockUntil(minutes > 0 ? System.currentTimeMillis() + minutes * 60_000L : 0);
             ScheduleEnforcer.enforceNow(this);
             refreshStatus();
         });
@@ -75,6 +87,7 @@ public class AdminActivity extends Activity {
         unlock.setText("Unlock");
         unlock.setOnClickListener(v -> {
             store.setForcedLock(false);
+            store.setForcedLockUntil(0);
             ScheduleEnforcer.enforceNow(this);
             refreshStatus();
         });
@@ -133,6 +146,7 @@ public class AdminActivity extends Activity {
                 // Bonus time means "let them in right now" — release an active
                 // forced/quick lock (3.3) too, not just the schedule.
                 store.setForcedLock(false);
+                store.setForcedLockUntil(0);
             }
             ScheduleEnforcer.enforceNow(this);
             refreshStatus();
@@ -148,6 +162,7 @@ public class AdminActivity extends Activity {
                 // "Disable everything" (3.8) promises to lift every restriction,
                 // including an active forced/quick lock (3.3), not just the schedule.
                 store.setForcedLock(false);
+                store.setForcedLockUntil(0);
             }
             ScheduleEnforcer.enforceNow(this);
             refreshStatus();
@@ -247,8 +262,14 @@ public class AdminActivity extends Activity {
         boolean disabled = store.isDisabledAll();
         boolean forced = store.isForcedLock();
         boolean scheduleLocked = ScheduleChecker.isLockedNow(this);
+        long forcedLockUntil = store.getForcedLockUntil();
+        String quickLockStatus = !forced ? "none"
+                : (forcedLockUntil > System.currentTimeMillis()
+                        ? "until " + new java.util.Date(forcedLockUntil)
+                        : "until next scheduled time");
         statusText.setText("Restrictions: " + (disabled ? "DISABLED" : "active")
                 + "\nCurrently locked: " + (scheduleLocked || forced)
+                + "\nQuick lock: " + quickLockStatus
                 + "\nBonus until: " + (store.getBonusUntil() > System.currentTimeMillis()
                 ? new java.util.Date(store.getBonusUntil()) : "none"));
         disableAllButton.setText(disabled ? "Re-enable restrictions" : "Disable everything");

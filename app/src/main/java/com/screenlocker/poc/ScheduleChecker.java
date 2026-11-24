@@ -49,9 +49,20 @@ public class ScheduleChecker {
         LocalDateTime now = LocalDateTime.now();
         ZoneId zone = ZoneId.systemDefault();
 
+        // Timed overrides (bonus, timed quick-lock) each resolve at a known
+        // instant — whichever is active and soonest wins over the regular
+        // schedule/midnight candidates below.
+        Long overrideUntil = null;
         long bonusUntil = store.getBonusUntil();
         if (System.currentTimeMillis() < bonusUntil) {
-            return bonusUntil;
+            overrideUntil = bonusUntil;
+        }
+        long forcedLockUntil = store.getForcedLockUntil();
+        if (store.isForcedLock() && forcedLockUntil > System.currentTimeMillis()) {
+            overrideUntil = (overrideUntil == null) ? forcedLockUntil : Math.min(overrideUntil, forcedLockUntil);
+        }
+        if (overrideUntil != null) {
+            return overrideUntil;
         }
 
         int dayIndex = dayIndexOf(now.getDayOfWeek());

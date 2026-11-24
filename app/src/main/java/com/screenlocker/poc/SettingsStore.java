@@ -172,9 +172,11 @@ public class SettingsStore {
     }
 
     /**
-     * Quick lock (spec 3.3) has no timer of its own — it holds until the
-     * schedule's next allowed window, at which point ScheduleEnforcer clears
-     * this flag automatically.
+     * Quick lock (spec 3.3). By default has no timer of its own — it holds
+     * until the schedule's next allowed window. Optionally paired with
+     * forcedLockUntil (below) for a timed lock that releases itself after a
+     * set number of minutes instead, at which point ScheduleEnforcer clears
+     * both flags automatically.
      */
     public boolean isForcedLock() {
         return prefs.getBoolean("forced_lock", false);
@@ -182,6 +184,15 @@ public class SettingsStore {
 
     public void setForcedLock(boolean forced) {
         prefs.edit().putBoolean("forced_lock", forced).apply();
+    }
+
+    /** 0 = no timer (lock holds until the next scheduled boundary, as before). */
+    public long getForcedLockUntil() {
+        return prefs.getLong("forced_lock_until", 0);
+    }
+
+    public void setForcedLockUntil(long millis) {
+        prefs.edit().putLong("forced_lock_until", millis).apply();
     }
 
     // ---- Recovery flow (spec 4.3) ----

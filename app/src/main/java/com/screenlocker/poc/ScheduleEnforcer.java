@@ -32,6 +32,17 @@ public class ScheduleEnforcer {
         // here — doing it here would also fire on every later enforceNow() call
         // (e.g. a fresh "Lock tablet now" while a bonus window is still open) and
         // immediately undo a forced lock the parent just explicitly set.
+        // A timed quick-lock (3.3 extension) releases itself here once its
+        // own timer runs out — unlike disable-all/bonus above, this isn't
+        // triggered by an unrelated action, just the lock's own expiry, so
+        // it's safe to check on every enforceNow() call without re-clearing
+        // a lock the parent only just set.
+        long forcedLockUntil = store.getForcedLockUntil();
+        if (store.isForcedLock() && forcedLockUntil > 0 && System.currentTimeMillis() >= forcedLockUntil) {
+            store.setForcedLock(false);
+            store.setForcedLockUntil(0);
+        }
+
         boolean scheduleLocked = ScheduleChecker.isLockedNow(context);
         boolean forced = store.isForcedLock();
 

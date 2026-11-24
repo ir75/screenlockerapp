@@ -302,8 +302,17 @@ public class AdminWebServer extends NanoHTTPD {
         if (text == null || text.trim().isEmpty()) text = store.getQuickLockText();
         store.setQuickLockText(text);
         store.setForcedLock(true);
+        int minutes = 0;
+        try {
+            minutes = Integer.parseInt(params.getOrDefault("minutes", "0").trim());
+        } catch (NumberFormatException ignored) {
+        }
+        minutes = Math.max(0, Math.min(minutes, 24 * 60));
+        // Blank/0 minutes keeps the original behavior: lock holds until the
+        // next scheduled boundary instead of a fixed timer.
+        store.setForcedLockUntil(minutes > 0 ? System.currentTimeMillis() + minutes * 60_000L : 0);
         ScheduleEnforcer.enforceNow(context);
-        Log.i(TAG, "Quick lock triggered from web UI, text=\"" + text + "\"");
+        Log.i(TAG, "Quick lock triggered from web UI, text=\"" + text + "\", minutes=" + minutes);
         return redirect("/");
     }
 
@@ -368,6 +377,7 @@ public class AdminWebServer extends NanoHTTPD {
 
     private Response handleQuickLockStop() {
         store.setForcedLock(false);
+        store.setForcedLockUntil(0);
         ScheduleEnforcer.enforceNow(context);
         Log.i(TAG, "Quick lock stopped from web UI");
         return redirect("/");
@@ -461,6 +471,7 @@ public class AdminWebServer extends NanoHTTPD {
             // Bonus time means "let them in right now" — release an active
             // forced/quick lock (3.3) too, not just the schedule.
             store.setForcedLock(false);
+            store.setForcedLockUntil(0);
         }
         ScheduleEnforcer.enforceNow(context);
         Log.i(TAG, "Bonus time granted: " + minutes + " minutes");
@@ -508,6 +519,7 @@ public class AdminWebServer extends NanoHTTPD {
             // "Disable everything" (3.8) promises to lift every restriction,
             // including an active forced/quick lock (3.3), not just the schedule.
             store.setForcedLock(false);
+            store.setForcedLockUntil(0);
         }
         ScheduleEnforcer.enforceNow(context);
         Log.i(TAG, "Disable-all set to " + disable);
@@ -673,11 +685,19 @@ public class AdminWebServer extends NanoHTTPD {
                         .atZone(java.time.ZoneId.systemDefault())
                         .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
                 : "No bonus time active";
+        long forcedLockUntil = store.getForcedLockUntil();
+        String quickLockLine = !store.isForcedLock() ? "No quick lock active"
+                : (forcedLockUntil > System.currentTimeMillis()
+                        ? "Quick lock until " + java.time.Instant.ofEpochMilli(forcedLockUntil)
+                                .atZone(java.time.ZoneId.systemDefault())
+                                .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+                        : "Quick lock active (until next scheduled time)");
         return layout("Screen Locker — Dashboard", "<div class='card'>"
                 + "<h1>Screen Locker</h1>"
                 + "<p class='muted'>Restrictions: " + (disabled ? "all DISABLED" : "active") + "</p>"
                 + "<p class='muted'>Currently locked: " + (currentlyLocked ? "yes" : "no") + "</p>"
                 + "<p class='muted'>" + bonusLine + "</p>"
+                + "<p class='muted'>" + quickLockLine + "</p>"
                 + "<form method='POST' action='/logout'><button type='submit'>Log out</button></form>"
                 + "</div>"
                 + "<div class='card'>"
@@ -702,6 +722,8 @@ public class AdminWebServer extends NanoHTTPD {
                 + "<option value=''>-- saved templates --</option>"
                 + templateOptionsHtml()
                 + "</select>"
+                + "<label>Duration in minutes (optional — leave blank to lock until the next scheduled time)</label>"
+                + "<input type='number' name='minutes' min='0' placeholder='e.g. 15'>"
                 + "<button type='submit'>Lock now</button>"
                 + "</form>"
                 + "<form method='POST' action='/quicklock/stop' style='margin-top:8px'>"
