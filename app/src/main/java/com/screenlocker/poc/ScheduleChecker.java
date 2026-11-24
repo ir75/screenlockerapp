@@ -88,6 +88,40 @@ public class ScheduleChecker {
         return candidate;
     }
 
+    /**
+     * First moment, strictly after now, that a restricted day's allowed
+     * window begins — looking up to 7 days ahead. Null if no day has a
+     * schedule at all, i.e. there is no "next scheduled unlock" to wait for.
+     *
+     * Used to resolve an untimed quick lock (3.3, "holds until the next
+     * scheduled unlock") into a concrete expiry at the moment it's set,
+     * rather than a bare flag that nothing could ever safely auto-clear —
+     * that flag-only approach left indefinite locks stuck forever once the
+     * schedule's allowed window had already come and gone (see SPEC 5.26).
+     */
+    public static Long computeNextAllowedWindowStartMillis(Context context) {
+        SettingsStore store = new SettingsStore(context);
+        ZoneId zone = ZoneId.systemDefault();
+        LocalDateTime now = LocalDateTime.now();
+        long nowMillis = now.atZone(zone).toInstant().toEpochMilli();
+
+        // 0..6: a full week of distinct weekdays. Not <= 7 — offset 7 falls
+        // on the same weekday as today and would wrongly re-check (and could
+        // return) *today's* window a second time, a week further out, when
+        // it should instead mean "no restricted day found at all".
+        for (int dayOffset = 0; dayOffset < 7; dayOffset++) {
+            LocalDate date = now.toLocalDate().plusDays(dayOffset);
+            int dayIndex = dayIndexOf(date.getDayOfWeek());
+            if (!store.isDayRestricted(dayIndex)) continue;
+            long startMillis = toMillis(date, store.getDayStartMinutes(dayIndex), zone);
+            if (startMillis > nowMillis) {
+                return startMillis;
+            }
+            // Today's window already started (or is already over) — keep looking.
+        }
+        return null;
+    }
+
     private static long toMillis(LocalDate date, int minutesSinceMidnight, ZoneId zone) {
         LocalTime time = LocalTime.of(minutesSinceMidnight / 60, minutesSinceMidnight % 60);
         return ZonedDateTime.of(date, time, zone).toInstant().toEpochMilli();

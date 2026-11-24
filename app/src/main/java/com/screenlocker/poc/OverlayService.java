@@ -79,10 +79,19 @@ public class OverlayService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        forcedMessage = intent != null ? intent.getStringExtra(EXTRA_FORCED_MESSAGE) : null;
-        standardMessage = intent != null ? intent.getStringExtra(EXTRA_STANDARD_MESSAGE) : null;
-        showOverlay();
-        return START_NOT_STICKY;
+        if (intent != null && intent.hasExtra(EXTRA_STANDARD_MESSAGE)) {
+            forcedMessage = intent.getStringExtra(EXTRA_FORCED_MESSAGE);
+            standardMessage = intent.getStringExtra(EXTRA_STANDARD_MESSAGE);
+            showOverlay();
+        } else {
+            // START_STICKY restarted us (process was killed — low memory,
+            // ANR, ...) with no intent to carry lock text. Re-derive whether
+            // a lock is still even warranted and with what content, instead
+            // of trusting stale fields or re-showing a lock the schedule may
+            // have already cleared while this process was dead.
+            ScheduleEnforcer.enforceNow(this);
+        }
+        return START_STICKY;
     }
 
     @Nullable
@@ -187,11 +196,6 @@ public class OverlayService extends Service {
         content.addView(countdownLabel);
         countdownHandler.removeCallbacks(countdownTick);
         countdownHandler.post(countdownTick);
-
-        Button closeButton = new Button(this);
-        closeButton.setText("Close overlay (PoC exit)");
-        closeButton.setOnClickListener(v -> stopSelf());
-        content.addView(closeButton);
 
         // Gear icon, bottom-right (spec 3.4).
         TextView gear = new TextView(this);

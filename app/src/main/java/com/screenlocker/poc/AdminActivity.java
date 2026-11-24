@@ -79,7 +79,10 @@ public class AdminActivity extends Activity {
                 minutes = 0;
             }
             minutes = Math.max(0, Math.min(minutes, 24 * 60));
-            store.setForcedLockUntil(minutes > 0 ? System.currentTimeMillis() + minutes * 60_000L : 0);
+            // See AdminWebServer.handleQuickLock for why this isn't just 0.
+            Long nextWindowStart = ScheduleChecker.computeNextAllowedWindowStartMillis(this);
+            store.setForcedLockUntil(minutes > 0 ? System.currentTimeMillis() + minutes * 60_000L
+                    : (nextWindowStart != null ? nextWindowStart : 0));
             ScheduleEnforcer.enforceNow(this);
             refreshStatus();
         });
@@ -297,10 +300,23 @@ public class AdminActivity extends Activity {
     }
 
     @Override
+    protected void onStop() {
+        super.onStop();
+        // Leaving this screen at all — the explicit "Close admin panel"
+        // button, but just as much Home or Recents — must restore the
+        // overlay if still needed. onDestroy() alone missed this: Home/
+        // Recents only triggers onStop(), and an Activity backgrounded that
+        // way can sit there for a long time (or outlive the whole session)
+        // without onDestroy() ever running, leaving the tablet unlocked.
+        ScheduleEnforcer.enforceNow(this);
+    }
+
+    @Override
     protected void onDestroy() {
         super.onDestroy();
-        // Re-evaluate lock state on the way out — restores the overlay if
-        // still needed, or leaves it off if this session changed that.
+        // Belt and suspenders — onStop() already re-evaluated lock state;
+        // this just covers it again on the rarer path that destroys without
+        // a preceding stop.
         ScheduleEnforcer.enforceNow(this);
     }
 }

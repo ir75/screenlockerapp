@@ -65,8 +65,14 @@ public class AdminWebServer extends NanoHTTPD {
                     if (method == Method.POST) return handleForgotPasswordReset(params);
                     break;
                 case "/logout":
-                    store.clearSession();
-                    return redirectClearingCookie("/login");
+                    // POST-only: a GET (e.g. an <img src> on a page a parent
+                    // happens to open in the same browser) must not be able
+                    // to trigger a state change just by loading.
+                    if (method == Method.POST) {
+                        store.clearSession();
+                        return redirectClearingCookie("/login");
+                    }
+                    break;
                 case "/":
                     if (!authed) return redirect("/login");
                     store.touchSession(System.currentTimeMillis());
@@ -204,7 +210,7 @@ public class AdminWebServer extends NanoHTTPD {
             String token = randomToken();
             store.setSession(token, now);
             Response resp = redirect("/");
-            resp.addHeader("Set-Cookie", COOKIE_NAME + "=" + token + "; Path=/; HttpOnly");
+            resp.addHeader("Set-Cookie", COOKIE_NAME + "=" + token + "; Path=/; HttpOnly; SameSite=Strict");
             return resp;
         }
 
@@ -332,9 +338,15 @@ public class AdminWebServer extends NanoHTTPD {
         } catch (NumberFormatException ignored) {
         }
         minutes = Math.max(0, Math.min(minutes, 24 * 60));
-        // Blank/0 minutes keeps the original behavior: lock holds until the
-        // next scheduled boundary instead of a fixed timer.
-        store.setForcedLockUntil(minutes > 0 ? System.currentTimeMillis() + minutes * 60_000L : 0);
+        // Blank/0 minutes = "until the next scheduled unlock" (spec 3.3) —
+        // resolved to a real timestamp right now, reusing the same timed
+        // auto-release enforceNow() already does, instead of a bare flag
+        // nothing could safely auto-clear. 0 only if no schedule exists at
+        // all, in which case there's no scheduled unlock to wait for and the
+        // lock stays manual-only, as before.
+        Long nextWindowStart = ScheduleChecker.computeNextAllowedWindowStartMillis(context);
+        store.setForcedLockUntil(minutes > 0 ? System.currentTimeMillis() + minutes * 60_000L
+                : (nextWindowStart != null ? nextWindowStart : 0));
         ScheduleEnforcer.enforceNow(context);
         Log.i(TAG, "Quick lock triggered from web UI, text=\"" + text + "\", minutes=" + minutes);
         return redirect("/");
@@ -792,7 +804,7 @@ public class AdminWebServer extends NanoHTTPD {
 
     private Response redirectClearingCookie(String location) {
         Response resp = redirect(location);
-        resp.addHeader("Set-Cookie", COOKIE_NAME + "=; Path=/; HttpOnly; Max-Age=0");
+        resp.addHeader("Set-Cookie", COOKIE_NAME + "=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0");
         return resp;
     }
 
@@ -1167,6 +1179,10 @@ public class AdminWebServer extends NanoHTTPD {
 
     private static String escapeHtml(String s) {
         if (s == null) return "";
-        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
+        // Attribute values in this file's HTML are single-quoted ('...'), so
+        // an unescaped ' lets saved text break out of the attribute and
+        // inject markup/script — escape it same as the other four.
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                .replace("\"", "&quot;").replace("'", "&#39;");
     }
 }
