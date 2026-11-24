@@ -30,6 +30,13 @@ public class EmailSender {
     private static final String RESEND_ENDPOINT = "https://api.resend.com/emails";
     private static final String FROM_ADDRESS = "Screen Locker <onboarding@resend.dev>";
 
+    // enqueue() (from a failed sendAsync, possibly several in flight at once)
+    // and flushPending() (from EmailRetryReceiver) each do a read-modify-write
+    // of the whole pending_emails array — without this, one call's write can
+    // stomp the other's, silently dropping a queued notification or resurrecting
+    // one that already sent.
+    private static final Object QUEUE_LOCK = new Object();
+
     public interface Callback {
         void onResult(boolean success, String errorMessage);
     }
@@ -78,33 +85,43 @@ public class EmailSender {
     }
 
     private static void enqueue(Context context, String subject, String body) {
-        SettingsStore store = new SettingsStore(context);
-        JSONArray pending = store.getPendingEmails();
-        try {
-            JSONObject item = new JSONObject();
-            item.put("subject", subject);
-            item.put("body", body);
-            pending.put(item);
-            store.setPendingEmails(pending);
-        } catch (JSONException e) {
-            Log.e(TAG, "Failed to enqueue pending email", e);
+        synchronized (QUEUE_LOCK) {
+            SettingsStore store = new SettingsStore(context);
+            JSONArray pending = store.getPendingEmails();
+            try {
+                JSONObject item = new JSONObject();
+                item.put("subject", subject);
+                item.put("body", body);
+                pending.put(item);
+                store.setPendingEmails(pending);
+            } catch (JSONException e) {
+                Log.e(TAG, "Failed to enqueue pending email", e);
+            }
         }
     }
 
     /**
      * Attempts to send every queued email. Returns true if the queue is now
-     * empty (nothing left to retry) — called off the main thread only.
+     * empty (nothing left to retry) — called off the main thread only. The
+     * network sends themselves happen outside the lock (so a slow/stuck send
+     * can't block a concurrent enqueue()); only the read-then-write of the
+     * queue array is guarded.
      */
     static boolean flushPending(Context context) {
         SettingsStore store = new SettingsStore(context);
-        JSONArray pending = store.getPendingEmails();
+        JSONArray pending;
+        synchronized (QUEUE_LOCK) {
+            pending = store.getPendingEmails();
+        }
         if (pending.length() == 0) return true;
 
         String email = store.getRecoveryEmail();
         String apiKey = store.getEmailApiKey();
         if (email == null || apiKey == null) {
             // Nothing sensible to retry against — drop the queue rather than retry forever.
-            store.setPendingEmails(new JSONArray());
+            synchronized (QUEUE_LOCK) {
+                store.setPendingEmails(new JSONArray());
+            }
             return true;
         }
 
@@ -125,7 +142,21 @@ public class EmailSender {
                 Log.e(TAG, "Dropping malformed queued email entry", e);
             }
         }
-        store.setPendingEmails(stillPending);
+        // Merge rather than overwrite: anything enqueue() added to the real
+        // queue after we snapshotted `pending` above (e.g. a fresh failure
+        // from a concurrent sendAsync) must not be clobbered by writing back
+        // only what we just saw.
+        synchronized (QUEUE_LOCK) {
+            JSONArray current = store.getPendingEmails();
+            for (int i = pending.length(); i < current.length(); i++) {
+                try {
+                    stillPending.put(current.getJSONObject(i));
+                } catch (JSONException e) {
+                    Log.e(TAG, "Dropping malformed queued email entry", e);
+                }
+            }
+            store.setPendingEmails(stillPending);
+        }
         return stillPending.length() == 0;
     }
 

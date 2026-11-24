@@ -27,6 +27,18 @@ public class AdminWebServer extends NanoHTTPD {
     private static final long SESSION_IDLE_TIMEOUT_MS = 30 * 60 * 1000L;
     private static final int MAX_ATTEMPTS_BEFORE_LOCKOUT = 5;
 
+    // NanoHTTPD runs each connection on its own thread, so concurrent requests
+    // against the same SettingsStore-backed counter could otherwise race: two
+    // threads read the same pre-increment count, both decide "not locked out
+    // yet", and both write back the same post-increment value — silently
+    // losing one of the two real failed attempts and letting an attacker who
+    // fires guesses in parallel get more tries than MAX_ATTEMPTS_BEFORE_LOCKOUT
+    // actually allows. These guard the two read-check-write sequences that
+    // matter for throttling (not every SettingsStore call — most have no
+    // concurrent caller).
+    private static final Object LOGIN_LOCK = new Object();
+    private static final Object EMAIL_CODE_LOCK = new Object();
+
     private final Context context;
     private final SettingsStore store;
 
@@ -194,45 +206,47 @@ public class AdminWebServer extends NanoHTTPD {
     // ---- Login / lockout ----
 
     private Response handleLogin(Map<String, String> params) {
-        long now = System.currentTimeMillis();
-        long lockoutUntil = store.getLockoutUntil();
-        if (now < lockoutUntil) {
-            long remainingSec = (lockoutUntil - now) / 1000;
-            return page(loginPageHtml("Too many failed attempts. Try again in " + remainingSec + "s."));
-        }
+        synchronized (LOGIN_LOCK) {
+            long now = System.currentTimeMillis();
+            long lockoutUntil = store.getLockoutUntil();
+            if (now < lockoutUntil) {
+                long remainingSec = (lockoutUntil - now) / 1000;
+                return page(loginPageHtml("Too many failed attempts. Try again in " + remainingSec + "s."));
+            }
 
-        String password = params.get("password");
-        boolean ok = password != null
-                && PasswordUtil.verify(password, store.getPasswordSalt(), store.getPasswordHash());
+            String password = params.get("password");
+            boolean ok = password != null
+                    && PasswordUtil.verify(password, store.getPasswordSalt(), store.getPasswordHash());
 
-        if (ok) {
-            store.resetLockout();
-            String token = randomToken();
-            store.setSession(token, now);
-            Response resp = redirect("/");
-            resp.addHeader("Set-Cookie", COOKIE_NAME + "=" + token + "; Path=/; HttpOnly; SameSite=Strict");
-            return resp;
-        }
+            if (ok) {
+                store.resetLockout();
+                String token = randomToken();
+                store.setSession(token, now);
+                Response resp = redirect("/");
+                resp.addHeader("Set-Cookie", COOKIE_NAME + "=" + token + "; Path=/; HttpOnly; SameSite=Strict");
+                return resp;
+            }
 
-        int attempts = store.getFailedAttempts() + 1;
-        if (attempts >= MAX_ATTEMPTS_BEFORE_LOCKOUT) {
-            int stage = store.getLockoutStage() + 1;
-            long durationMs = (stage <= 3 ? 5 : 30) * 60 * 1000L;
-            store.setLockout(now + durationMs, stage);
-            store.setFailedAttempts(0);
-            Log.w(TAG, "LOCKOUT stage=" + stage + " duration=" + (durationMs / 60000) + "min");
-            EmailSender.sendAsync(context, "Suspicious login attempts on the web admin panel",
-                    "5 wrong password attempts in a row were just made on the Screen Locker web "
-                            + "admin panel. Login is now locked for " + (durationMs / 60000) + " minutes.\n\n"
-                            + "If this wasn't you, someone on your home network may be trying to "
-                            + "guess the password.",
-                    (success, error) -> Log.i(TAG, "Lockout email: "
-                            + (success ? "sent" : "failed (" + error + ")")));
-            long remainingSec = durationMs / 1000;
-            return page(loginPageHtml("Too many failed attempts. Locked for " + (durationMs / 60000) + " minutes."));
+            int attempts = store.getFailedAttempts() + 1;
+            if (attempts >= MAX_ATTEMPTS_BEFORE_LOCKOUT) {
+                int stage = store.getLockoutStage() + 1;
+                long durationMs = (stage <= 3 ? 5 : 30) * 60 * 1000L;
+                store.setLockout(now + durationMs, stage);
+                store.setFailedAttempts(0);
+                Log.w(TAG, "LOCKOUT stage=" + stage + " duration=" + (durationMs / 60000) + "min");
+                EmailSender.sendAsync(context, "Suspicious login attempts on the web admin panel",
+                        "5 wrong password attempts in a row were just made on the Screen Locker web "
+                                + "admin panel. Login is now locked for " + (durationMs / 60000) + " minutes.\n\n"
+                                + "If this wasn't you, someone on your home network may be trying to "
+                                + "guess the password.",
+                        (success, error) -> Log.i(TAG, "Lockout email: "
+                                + (success ? "sent" : "failed (" + error + ")")));
+                long remainingSec = durationMs / 1000;
+                return page(loginPageHtml("Too many failed attempts. Locked for " + (durationMs / 60000) + " minutes."));
+            }
+            store.setFailedAttempts(attempts);
+            return page(loginPageHtml("Wrong password (" + attempts + "/" + MAX_ATTEMPTS_BEFORE_LOCKOUT + " attempts)."));
         }
-        store.setFailedAttempts(attempts);
-        return page(loginPageHtml("Wrong password (" + attempts + "/" + MAX_ATTEMPTS_BEFORE_LOCKOUT + " attempts)."));
     }
 
     // ---- Forgot password (spec 4.1 4-digit code + spec 4.2 secret password) ----
@@ -277,18 +291,20 @@ public class AdminWebServer extends NanoHTTPD {
                 && token.equals(store.getSecretRecoveryPassword());
         boolean viaCode = false;
         if (!viaSecret) {
-            String code = store.getEmailCode();
-            long expiry = store.getEmailCodeExpiry();
-            if (code != null && System.currentTimeMillis() < expiry) {
-                if (token.equals(code)) {
-                    viaCode = true;
-                } else {
-                    int attempts = store.getEmailCodeAttempts() + 1;
-                    if (attempts >= MAX_EMAIL_CODE_ATTEMPTS) {
-                        store.clearEmailCode();
-                        return page(forgotPasswordHtml("Too many wrong codes — request a new one.", null));
+            synchronized (EMAIL_CODE_LOCK) {
+                String code = store.getEmailCode();
+                long expiry = store.getEmailCodeExpiry();
+                if (code != null && System.currentTimeMillis() < expiry) {
+                    if (token.equals(code)) {
+                        viaCode = true;
+                    } else {
+                        int attempts = store.getEmailCodeAttempts() + 1;
+                        if (attempts >= MAX_EMAIL_CODE_ATTEMPTS) {
+                            store.clearEmailCode();
+                            return page(forgotPasswordHtml("Too many wrong codes — request a new one.", null));
+                        }
+                        store.setEmailCodeAttempts(attempts);
                     }
-                    store.setEmailCodeAttempts(attempts);
                 }
             }
         }
