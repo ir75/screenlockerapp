@@ -50,17 +50,33 @@ public class MainActivity extends Activity {
     private TextView connectAddressText;
     private int introPage;
 
+    /** Launch extra: reopen the Permissions screen on demand after onboarding
+     * (e.g. from the local Admin panel) — for granting the optional
+     * Notification access permission, which onboarding auto-advances past the
+     * moment both required ones are granted, or re-granting one revoked later
+     * from system Settings. */
+    public static final String EXTRA_REVIEW_PERMISSIONS = "review_permissions";
+    private boolean reviewingPermissions;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         dpm = (DevicePolicyManager) getSystemService(DEVICE_POLICY_SERVICE);
         adminComponent = new ComponentName(this, LockDeviceAdminReceiver.class);
         store = new SettingsStore(this);
+        reviewingPermissions = getIntent().getBooleanExtra(EXTRA_REVIEW_PERMISSIONS, false);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        if (reviewingPermissions) {
+            // Deliberately bypasses computeStage(): the parent asked to come
+            // back here, so don't auto-advance away just because the required
+            // permissions already happen to be satisfied from before.
+            showPermissionsScreen();
+            return;
+        }
         Stage stage = computeStage();
         if (stage != currentStage) {
             currentStage = stage;
@@ -115,9 +131,15 @@ public class MainActivity extends Activity {
     private void showPermissionsScreen() {
         LinearLayout root = column();
 
-        root.addView(heading("Set up Screen Locker"));
-        root.addView(muted("This takes about a minute. Screen Locker needs two permissions "
-                + "to be able to lock the tablet."));
+        if (reviewingPermissions) {
+            root.addView(heading("App permissions"));
+            root.addView(muted("Review or re-grant what Screen Locker needs. Nothing here affects "
+                    + "the schedule or any other setting."));
+        } else {
+            root.addView(heading("Set up Screen Locker"));
+            root.addView(muted("This takes about a minute. Screen Locker needs two permissions "
+                    + "to be able to lock the tablet."));
+        }
 
         root.addView(permissionRow("Device Admin (required)",
                 dpm.isAdminActive(adminComponent), this::requestDeviceAdmin,
@@ -134,7 +156,18 @@ public class MainActivity extends Activity {
                 R.drawable.hint_notification,
                 "A system screen like this will appear — turn on \"Allow notification access.\""));
 
-        root.addView(muted("Moves on automatically once both required permissions are granted."));
+        if (reviewingPermissions) {
+            Button done = new Button(this);
+            done.setText("Done");
+            done.setOnClickListener(v -> {
+                reviewingPermissions = false;
+                currentStage = null; // force onResume to recompute the real stage
+                onResume();
+            });
+            root.addView(done);
+        } else {
+            root.addView(muted("Moves on automatically once both required permissions are granted."));
+        }
 
         setContentView(scrollable(root));
     }

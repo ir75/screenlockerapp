@@ -153,6 +153,18 @@ public class AdminActivity extends Activity {
         });
         root.addView(grantBonus);
 
+        root.addView(sectionLabel("App permissions"));
+        Button reviewPermissionsBtn = new Button(this);
+        reviewPermissionsBtn.setText("Review app permissions");
+        reviewPermissionsBtn.setOnClickListener(v -> {
+            Intent intent = new Intent(this, MainActivity.class);
+            intent.putExtra(MainActivity.EXTRA_REVIEW_PERMISSIONS, true);
+            intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            startActivity(intent);
+            finish();
+        });
+        root.addView(reviewPermissionsBtn);
+
         root.addView(sectionLabel("Hand off to someone else"));
         Button disableAllBtn = new Button(this);
         disableAllBtn.setOnClickListener(v -> {
