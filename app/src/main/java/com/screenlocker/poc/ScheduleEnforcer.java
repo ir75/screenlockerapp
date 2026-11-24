@@ -15,7 +15,7 @@ import androidx.core.content.ContextCompat;
 
 /**
  * Single source of truth for "should the tablet be locked right now".
- * Called from: BootReceiver, ScheduleAlarmReceiver, and the web UI's
+ * Called from: SystemEventReceiver, ScheduleAlarmReceiver, and the web UI's
  * quick-lock/unlock/bonus actions — so every entry point agrees, and the
  * next alarm always gets rescheduled no matter who triggered the change.
  */

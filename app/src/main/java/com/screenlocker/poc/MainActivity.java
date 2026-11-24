@@ -447,7 +447,7 @@ public class MainActivity extends Activity {
         if (addr == null) {
             // Covers the case where boot already happened but the server didn't
             // come up yet (e.g. Wi-Fi wasn't ready) — the other half of this
-            // safety net is BootReceiver starting it directly on BOOT_COMPLETED.
+            // safety net is SystemEventReceiver starting it directly on BOOT_COMPLETED.
             ContextCompat.startForegroundService(this, new Intent(this, WebServerService.class));
             homeStatusText.postDelayed(this::refreshHomeStatus, 800);
             homeStatusText.setText("Status: active\nStarting web admin panel…");

@@ -51,7 +51,7 @@ public class WebServerService extends Service {
             // 3.9: parent turned the web admin panel off (e.g. untrusted network).
             // Checked here, not just at the call sites that start this service,
             // so it also blocks Android's own START_STICKY auto-restart after the
-            // process gets killed, and BootReceiver/the home-screen safety net —
+            // process gets killed, and SystemEventReceiver/the home-screen safety net —
             // every path funnels through creating this service.
             Log.i(TAG, "Web server disabled by parent — not starting");
             boundIp = null;
@@ -110,7 +110,7 @@ public class WebServerService extends Service {
     }
 
     /**
-     * When this service was started via startForegroundService() (BootReceiver,
+     * When this service was started via startForegroundService() (SystemEventReceiver,
      * MainActivity's safety net) but decides not to actually run, Android still
      * requires startForeground() to be called within a few seconds — otherwise
      * it kills the whole process with ForegroundServiceDidNotStartInTimeException.
