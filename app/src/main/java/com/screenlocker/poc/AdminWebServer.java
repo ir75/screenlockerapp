@@ -471,12 +471,30 @@ public class AdminWebServer extends NanoHTTPD {
     }
 
     private Response handleScheduleSave(Map<String, String> params) {
+        // Validate everything before saving anything — a typo on one day
+        // shouldn't half-apply the rest, and silently reinterpreting bad
+        // input (previously: unparseable -> 08:00/20:00, end<=start -> end
+        // = start, locking the whole day) hid real mistakes instead of
+        // catching them (see SPEC review section 3).
+        boolean[] restricted = new boolean[7];
+        int[] starts = new int[7];
+        int[] ends = new int[7];
         for (int day = 0; day < 7; day++) {
-            boolean restricted = "1".equals(params.get("restricted_" + day));
-            int start = parseMinutes(params.get("start_" + day), 8 * 60);
-            int end = parseMinutes(params.get("end_" + day), 20 * 60);
-            if (end <= start) end = start; // no overnight windows (MVP simplification, see SPEC.md)
-            store.setDaySchedule(day, restricted, start, end);
+            restricted[day] = "1".equals(params.get("restricted_" + day));
+            Integer start = parseMinutesStrict(params.get("start_" + day));
+            Integer end = parseMinutesStrict(params.get("end_" + day));
+            if (restricted[day] && (start == null || end == null)) {
+                return page(scheduleHtml(DAY_NAMES[day] + ": enter both times as HH:MM.", params));
+            }
+            if (restricted[day] && end <= start) {
+                return page(scheduleHtml(DAY_NAMES[day] + ": end time must be after start time "
+                        + "(no overnight windows in this version).", params));
+            }
+            starts[day] = start != null ? start : 8 * 60;
+            ends[day] = end != null ? end : 20 * 60;
+        }
+        for (int day = 0; day < 7; day++) {
+            store.setDaySchedule(day, restricted[day], starts[day], ends[day]);
         }
         ScheduleEnforcer.enforceNow(context);
         Log.i(TAG, "Schedule saved from web UI");
@@ -501,12 +519,14 @@ public class AdminWebServer extends NanoHTTPD {
         return redirect("/");
     }
 
-    private static int parseMinutes(String hhmm, int fallback) {
-        if (hhmm == null || !hhmm.matches("\\d{1,2}:\\d{2}")) return fallback;
+    /** Null means "not a valid HH:MM" — caller decides whether that's an
+     * error worth rejecting or a safe default to fall back to. */
+    private static Integer parseMinutesStrict(String hhmm) {
+        if (hhmm == null || !hhmm.matches("\\d{1,2}:\\d{2}")) return null;
         String[] parts = hhmm.split(":");
         int h = Integer.parseInt(parts[0]);
         int m = Integer.parseInt(parts[1]);
-        if (h < 0 || h > 23 || m < 0 || m > 59) return fallback;
+        if (h < 0 || h > 23 || m < 0 || m > 59) return null;
         return h * 60 + m;
     }
 
@@ -1135,21 +1155,41 @@ public class AdminWebServer extends NanoHTTPD {
     }
 
     private String scheduleHtml(String message) {
+        return scheduleHtml(message, null);
+    }
+
+    /**
+     * formParams, when present (re-rendering after a rejected submission),
+     * echoes back exactly what the parent typed instead of the last-saved
+     * values — so a typo doesn't also cost them having to retype everything
+     * else. escapeHtml() on every value either way: these are single-quoted
+     * attributes, and formParams in particular is raw, unvalidated input.
+     */
+    private String scheduleHtml(String message, Map<String, String> formParams) {
         StringBuilder rows = new StringBuilder();
         for (int day = 0; day < 7; day++) {
-            boolean restricted = store.isDayRestricted(day);
+            boolean restricted = formParams != null
+                    ? "1".equals(formParams.get("restricted_" + day))
+                    : store.isDayRestricted(day);
+            String startVal = formParams != null && formParams.get("start_" + day) != null
+                    ? formParams.get("start_" + day) : formatMinutes(store.getDayStartMinutes(day));
+            String endVal = formParams != null && formParams.get("end_" + day) != null
+                    ? formParams.get("end_" + day) : formatMinutes(store.getDayEndMinutes(day));
             rows.append("<div style='display:flex;align-items:center;gap:8px;margin-bottom:8px'>")
                     .append("<label style='flex:1'><input type='checkbox' name='restricted_").append(day)
                     .append("' value='1'").append(restricted ? " checked" : "").append("> ")
                     .append(DAY_NAMES[day]).append("</label>")
                     .append("<input type='text' name='start_").append(day).append("' value='")
-                    .append(formatMinutes(store.getDayStartMinutes(day))).append("' style='width:70px' pattern='\\d{1,2}:\\d{2}'>")
+                    .append(escapeHtml(startVal)).append("' style='width:70px' pattern='\\d{1,2}:\\d{2}'>")
                     .append(" – ")
                     .append("<input type='text' name='end_").append(day).append("' value='")
-                    .append(formatMinutes(store.getDayEndMinutes(day))).append("' style='width:70px' pattern='\\d{1,2}:\\d{2}'>")
+                    .append(escapeHtml(endVal)).append("' style='width:70px' pattern='\\d{1,2}:\\d{2}'>")
                     .append("</div>");
         }
-        String msgHtml = message != null ? "<p class='muted'>" + message + "</p>" : "";
+        String msgHtml = message != null
+                ? "<" + (formParams != null ? "div class='error'" : "p class='muted'") + ">" + message
+                        + (formParams != null ? "</div>" : "</p>")
+                : "";
         return layout("Screen Locker — Schedule", "<div class='card'>"
                 + "<h1>Allowed time per day</h1>"
                 + "<p class='muted'>Unchecked days have no restriction (screen always available). "
