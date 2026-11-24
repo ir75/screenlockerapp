@@ -70,27 +70,20 @@ public class AdminActivity extends Activity {
         lockNow.setText("Lock now");
         lockNow.setOnClickListener(v -> {
             String text = quickLockInput.getText().toString();
-            if (!text.trim().isEmpty()) store.setQuickLockText(text);
-            store.setForcedLock(true);
             int minutes;
             try {
                 minutes = Integer.parseInt(quickLockMinutesInput.getText().toString().trim());
             } catch (NumberFormatException e) {
                 minutes = 0;
             }
-            minutes = Math.max(0, Math.min(minutes, 24 * 60));
-            // See AdminWebServer.handleQuickLock for why this isn't just 0.
-            Long nextWindowStart = ScheduleChecker.computeNextAllowedWindowStartMillis(this);
-            store.setForcedLockUntil(minutes > 0 ? System.currentTimeMillis() + minutes * 60_000L
-                    : (nextWindowStart != null ? nextWindowStart : 0));
+            LockController.lockNow(this, text, minutes);
             ScheduleEnforcer.enforceNow(this);
             refreshStatus();
         });
         Button unlock = new Button(this);
         unlock.setText("Unlock");
         unlock.setOnClickListener(v -> {
-            store.setForcedLock(false);
-            store.setForcedLockUntil(0);
+            LockController.unlock(this);
             ScheduleEnforcer.enforceNow(this);
             refreshStatus();
         });
@@ -148,8 +141,7 @@ public class AdminActivity extends Activity {
             if (minutes > 0) {
                 // Bonus time means "let them in right now" — release an active
                 // forced/quick lock (3.3) too, not just the schedule.
-                store.setForcedLock(false);
-                store.setForcedLockUntil(0);
+                LockController.unlock(this);
             }
             ScheduleEnforcer.enforceNow(this);
             refreshStatus();
@@ -176,8 +168,7 @@ public class AdminActivity extends Activity {
             if (disable) {
                 // "Disable everything" (3.8) promises to lift every restriction,
                 // including an active forced/quick lock (3.3), not just the schedule.
-                store.setForcedLock(false);
-                store.setForcedLockUntil(0);
+                LockController.unlock(this);
             }
             ScheduleEnforcer.enforceNow(this);
             refreshStatus();

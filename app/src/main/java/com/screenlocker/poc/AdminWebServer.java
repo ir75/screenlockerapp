@@ -330,23 +330,12 @@ public class AdminWebServer extends NanoHTTPD {
     private Response handleQuickLock(Map<String, String> params) {
         String text = params.get("text");
         if (text == null || text.trim().isEmpty()) text = store.getQuickLockText();
-        store.setQuickLockText(text);
-        store.setForcedLock(true);
         int minutes = 0;
         try {
             minutes = Integer.parseInt(params.getOrDefault("minutes", "0").trim());
         } catch (NumberFormatException ignored) {
         }
-        minutes = Math.max(0, Math.min(minutes, 24 * 60));
-        // Blank/0 minutes = "until the next scheduled unlock" (spec 3.3) —
-        // resolved to a real timestamp right now, reusing the same timed
-        // auto-release enforceNow() already does, instead of a bare flag
-        // nothing could safely auto-clear. 0 only if no schedule exists at
-        // all, in which case there's no scheduled unlock to wait for and the
-        // lock stays manual-only, as before.
-        Long nextWindowStart = ScheduleChecker.computeNextAllowedWindowStartMillis(context);
-        store.setForcedLockUntil(minutes > 0 ? System.currentTimeMillis() + minutes * 60_000L
-                : (nextWindowStart != null ? nextWindowStart : 0));
+        LockController.lockNow(context, text, minutes);
         ScheduleEnforcer.enforceNow(context);
         Log.i(TAG, "Quick lock triggered from web UI, text=\"" + text + "\", minutes=" + minutes);
         return redirect("/");
@@ -412,8 +401,7 @@ public class AdminWebServer extends NanoHTTPD {
     }
 
     private Response handleQuickLockStop() {
-        store.setForcedLock(false);
-        store.setForcedLockUntil(0);
+        LockController.unlock(context);
         ScheduleEnforcer.enforceNow(context);
         Log.i(TAG, "Quick lock stopped from web UI");
         return redirect("/");
@@ -506,8 +494,7 @@ public class AdminWebServer extends NanoHTTPD {
         if (minutes > 0) {
             // Bonus time means "let them in right now" — release an active
             // forced/quick lock (3.3) too, not just the schedule.
-            store.setForcedLock(false);
-            store.setForcedLockUntil(0);
+            LockController.unlock(context);
         }
         ScheduleEnforcer.enforceNow(context);
         Log.i(TAG, "Bonus time granted: " + minutes + " minutes");
@@ -770,8 +757,7 @@ public class AdminWebServer extends NanoHTTPD {
         if (disable) {
             // "Disable everything" (3.8) promises to lift every restriction,
             // including an active forced/quick lock (3.3), not just the schedule.
-            store.setForcedLock(false);
-            store.setForcedLockUntil(0);
+            LockController.unlock(context);
         }
         ScheduleEnforcer.enforceNow(context);
         Log.i(TAG, "Disable-all set to " + disable);

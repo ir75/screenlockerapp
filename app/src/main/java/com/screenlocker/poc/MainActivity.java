@@ -417,12 +417,11 @@ public class MainActivity extends Activity {
         lockNow.setBackgroundColor(Color.parseColor("#B6392B"));
         lockNow.setTextColor(Color.WHITE);
         lockNow.setOnClickListener(v -> {
-            store.setForcedLock(true);
-            // Indefinite — matches the web dashboard/local Admin panel's
-            // "Lock now" with no duration, not whatever timer (if any) was
-            // left over from a previous lock.
-            Long nextWindowStart = ScheduleChecker.computeNextAllowedWindowStartMillis(this);
-            store.setForcedLockUntil(nextWindowStart != null ? nextWindowStart : 0);
+            // Indefinite (minutes=0) — matches the web dashboard/local Admin
+            // panel's "Lock now" with no duration, not whatever timer (if
+            // any) was left over from a previous lock. Keeps whatever quick
+            // lock text was last set (null here), same as before.
+            LockController.lockNow(this, null, 0);
             ScheduleEnforcer.enforceNow(this);
             refreshHomeStatus();
         });
