@@ -288,7 +288,8 @@ public class OverlayService extends Service {
         input.setTextColor(Color.WHITE);
         input.setHintTextColor(Color.GRAY);
         input.setWidth(DisplayUtil.dp(this, 400));
-        content.addView(input);
+        input.setGravity(Gravity.CENTER);
+        addCentered(content, input);
 
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -315,7 +316,18 @@ public class OverlayService extends Service {
         });
         row.addView(back);
         row.addView(ok);
-        content.addView(row);
+        addCentered(content, row);
+    }
+
+    /** Plain content.addView(child) left the EditText/button-row children of
+     * these dialogs flush against the left edge instead of centered with the
+     * rest of the screen — explicit center gravity on each child fixes it
+     * regardless of why the parent's own gravity wasn't enough. */
+    private void addCentered(LinearLayout parent, View child) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        params.gravity = Gravity.CENTER_HORIZONTAL;
+        parent.addView(child, params);
     }
 
     // ---- Screen: multiplication challenge ----
@@ -338,13 +350,20 @@ public class OverlayService extends Service {
         input.setTextColor(Color.WHITE);
         input.setWidth(DisplayUtil.dp(this, 200));
         input.setGravity(Gravity.CENTER);
-        content.addView(input);
+        addCentered(content, input);
 
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         Button back = new Button(this);
         back.setText(Localization.tr(this, R.string.back_button));
-        back.setOnClickListener(v -> showLockContent());
+        // P2 #19: Back used to close with no penalty, letting a child re-roll
+        // for an easier problem instantly instead of actually answering —
+        // defeats the whole point of sizing difficulty to their age. Now
+        // costs the same 5-minute lockout as a wrong answer.
+        back.setOnClickListener(v -> {
+            applyMathLockout();
+            showLockContent();
+        });
         Button ok = new Button(this);
         ok.setText(Localization.tr(this, R.string.ok_button));
         ok.setOnClickListener(v -> {
@@ -358,15 +377,19 @@ public class OverlayService extends Service {
             if (correct) {
                 showResultButtons();
             } else {
-                SettingsStore store = new SettingsStore(OverlayService.this);
-                store.setMathLockoutUntil(System.currentTimeMillis() + MATH_LOCKOUT_MS);
-                Log.w(TAG, "Wrong math answer — 5 minute lockout on the recovery flow");
+                applyMathLockout();
                 showLockContent();
             }
         });
         row.addView(back);
         row.addView(ok);
-        content.addView(row);
+        addCentered(content, row);
+    }
+
+    private void applyMathLockout() {
+        SettingsStore store = new SettingsStore(this);
+        store.setMathLockoutUntil(System.currentTimeMillis() + MATH_LOCKOUT_MS);
+        Log.w(TAG, "Wrong math answer (or Back) — 5 minute lockout on the recovery flow");
     }
 
     // ---- Screen: Reset Password / Admin ----

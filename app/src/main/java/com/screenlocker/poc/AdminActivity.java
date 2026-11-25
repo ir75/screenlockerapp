@@ -4,19 +4,27 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.os.Bundle;
+import android.text.InputType;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 /**
  * Local admin panel (spec 4.3) — reachable only via the hidden recovery
- * gesture + math challenge, no separate PIN. Same core actions as the web
- * dashboard, but calls SettingsStore/ScheduleEnforcer directly since it runs
- * in-process (no HTTP involved at all, independent of WebServerService —
- * this is what keeps it working even when the web panel is disabled, spec 3.9).
+ * gesture + math challenge. Same core actions as the web dashboard, but
+ * calls SettingsStore/ScheduleEnforcer directly since it runs in-process (no
+ * HTTP involved at all, independent of WebServerService — this is what keeps
+ * it working even when the web panel is disabled, spec 3.9).
+ *
+ * P2 #19: getting here only requires solving a multiplication problem sized
+ * to the child's own configured age — by definition something the child can
+ * do. Actions that remove restrictions indefinitely (disabling everything,
+ * factory reset) additionally require the real web admin password, so
+ * clearing the math challenge alone isn't enough for those two.
  */
 public class AdminActivity extends Activity {
 
@@ -164,15 +172,23 @@ public class AdminActivity extends Activity {
         root.addView(sectionLabel("Hand off to someone else"));
         Button disableAllBtn = new Button(this);
         disableAllBtn.setOnClickListener(v -> {
-            boolean disable = !store.isDisabledAll();
-            store.setDisabledAll(disable);
-            if (disable) {
-                // "Disable everything" (3.8) promises to lift every restriction,
-                // including an active forced/quick lock (3.3), not just the schedule.
-                LockController.unlock(this);
+            Runnable apply = () -> {
+                boolean disable = !store.isDisabledAll();
+                store.setDisabledAll(disable);
+                if (disable) {
+                    // "Disable everything" (3.8) promises to lift every restriction,
+                    // including an active forced/quick lock (3.3), not just the schedule.
+                    LockController.unlock(this);
+                }
+                ScheduleEnforcer.enforceNow(this);
+                refreshStatus();
+            };
+            if (store.isDisabledAll()) {
+                // Re-enabling restrictions is the safe direction — no gate needed.
+                apply.run();
+            } else {
+                requirePassword("Disable everything?", apply);
             }
-            ScheduleEnforcer.enforceNow(this);
-            refreshStatus();
         });
         root.addView(disableAllBtn);
         this.disableAllButton = disableAllBtn;
@@ -210,11 +226,11 @@ public class AdminActivity extends Activity {
                 .setMessage("Wipes every setting this app has stored — password, schedule, templates, "
                         + "appearance, recovery email, everything — and returns to first-time setup. "
                         + "Device Admin and overlay permissions are not affected. This cannot be undone.")
-                .setPositiveButton("Reset", (dialog, which) -> {
+                .setPositiveButton("Reset", (dialog, which) -> requirePassword("Confirm factory reset", () -> {
                     store.factoryReset();
                     ScheduleEnforcer.enforceNow(this);
                     finish();
-                })
+                }))
                 .setNegativeButton("Cancel", null)
                 .show());
         root.addView(factoryResetBtn);
@@ -258,6 +274,31 @@ public class AdminActivity extends Activity {
     private static int indexOf(int[] arr, int value) {
         for (int i = 0; i < arr.length; i++) if (arr[i] == value) return i;
         return -1;
+    }
+
+    /** Gate for the two actions that remove restrictions indefinitely rather
+     * than just temporarily (P2 #19) — prompts for the real web admin
+     * password and only runs onConfirmed if it verifies. */
+    private void requirePassword(String title, Runnable onConfirmed) {
+        EditText passwordInput = new EditText(this);
+        passwordInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        passwordInput.setHint("Web admin password");
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage("Enter the web admin password to continue.")
+                .setView(passwordInput)
+                .setPositiveButton("Confirm", (dialog, which) -> {
+                    String entered = passwordInput.getText().toString();
+                    boolean ok = !entered.isEmpty()
+                            && PasswordUtil.verify(entered, store.getPasswordSalt(), store.getPasswordHash());
+                    if (ok) {
+                        onConfirmed.run();
+                    } else {
+                        Toast.makeText(this, "Wrong password", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private static int indexOf(String[] arr, String value) {
