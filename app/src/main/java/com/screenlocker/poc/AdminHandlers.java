@@ -1,0 +1,661 @@
+package com.screenlocker.poc;
+
+import static fi.iki.elonen.NanoHTTPD.newFixedLengthResponse;
+
+import android.content.Context;
+import android.util.Log;
+
+import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import fi.iki.elonen.NanoHTTPD.IHTTPSession;
+import fi.iki.elonen.NanoHTTPD.Response;
+
+/**
+ * All POST/PUT request handling for the web admin panel (P2 #16 split out of
+ * AdminWebServer). Kept as the log tag "AdminWebServer" so existing
+ * `adb logcat | grep AdminWebServer` filters (used throughout SPEC.md's
+ * device-test evidence) keep working unchanged.
+ */
+class AdminHandlers {
+    private static final String TAG = "AdminWebServer";
+    private static final int MAX_ATTEMPTS_BEFORE_LOCKOUT = 5;
+
+    private static final long EMAIL_CODE_TTL_MS = 15 * 60_000L;
+    private static final long EMAIL_CODE_RESEND_COOLDOWN_MS = 2 * 60_000L;
+    private static final int MAX_EMAIL_CODE_ATTEMPTS = 5;
+
+    private static final long UPDATE_TOKEN_TTL_MS = 10 * 60_000L;
+    private static final long UPDATE_TOKEN_RESEND_COOLDOWN_MS = 2 * 60_000L;
+    private static final long MAX_UPDATE_UPLOAD_BYTES = 150L * 1024 * 1024;
+
+    // NanoHTTPD runs each connection on its own thread, so concurrent requests
+    // against the same SettingsStore-backed counter could otherwise race: two
+    // threads read the same pre-increment count, both decide "not locked out
+    // yet", and both write back the same post-increment value — silently
+    // losing one of the two real failed attempts and letting an attacker who
+    // fires guesses in parallel get more tries than MAX_ATTEMPTS_BEFORE_LOCKOUT
+    // actually allows. These guard the two read-check-write sequences that
+    // matter for throttling (not every SettingsStore call — most have no
+    // concurrent caller). One AdminHandlers instance lives for the lifetime
+    // of the owning AdminWebServer, so instance fields here give the same
+    // one-lock-per-server guarantee the original static fields did.
+    private final Object loginLock = new Object();
+    private final Object emailCodeLock = new Object();
+
+    private final Context context;
+    private final SettingsStore store;
+    private final AdminTemplates templates;
+
+    AdminHandlers(Context context, SettingsStore store, AdminTemplates templates) {
+        this.context = context;
+        this.store = store;
+        this.templates = templates;
+    }
+
+    // ---- Setup (first run) ----
+
+    Response handleSetup(Map<String, String> params) {
+        synchronized (loginLock) {
+            long now = System.currentTimeMillis();
+            long lockoutUntil = store.getLockoutUntil();
+            if (now < lockoutUntil) {
+                long remainingSec = (lockoutUntil - now) / 1000;
+                return AdminWebServer.page(AdminTemplates.setupPageHtml("Too many wrong setup codes. Try again in " + remainingSec + "s."));
+            }
+
+            String expectedCode = store.getSetupCode();
+            String enteredCode = params.get("setup_code");
+            boolean codeOk = expectedCode != null
+                    && PasswordUtil.constantTimeEquals(enteredCode == null ? "" : enteredCode.trim(), expectedCode);
+            if (!codeOk) {
+                int attempts = store.getFailedAttempts() + 1;
+                if (attempts >= MAX_ATTEMPTS_BEFORE_LOCKOUT) {
+                    int stage = store.getLockoutStage() + 1;
+                    long durationMs = (stage <= 3 ? 5 : 30) * 60 * 1000L;
+                    store.setLockout(now + durationMs, stage);
+                    store.setFailedAttempts(0);
+                    Log.w(TAG, "Setup-code LOCKOUT stage=" + stage + " duration=" + (durationMs / 60000) + "min");
+                    return AdminWebServer.page(AdminTemplates.setupPageHtml("Too many wrong setup codes. Locked for " + (durationMs / 60000) + " minutes."));
+                }
+                store.setFailedAttempts(attempts);
+                return AdminWebServer.page(AdminTemplates.setupPageHtml("Wrong setup code — check the tablet's own screen."));
+            }
+            store.resetLockout();
+        }
+
+        String password = params.get("password");
+        String confirm = params.get("confirm");
+        if (password == null || password.length() < 4) {
+            return AdminWebServer.page(AdminTemplates.setupPageHtml("Password must be at least 4 characters."));
+        }
+        if (!password.equals(confirm)) {
+            return AdminWebServer.page(AdminTemplates.setupPageHtml("Passwords do not match."));
+        }
+        String salt = PasswordUtil.randomSalt();
+        store.setPassword(PasswordUtil.hash(password, salt), salt);
+        store.setSetupCode(null);
+        Log.i(TAG, "Password set during initial setup");
+
+        String lang = params.get("lang");
+        if (lang != null && (lang.equals("ru") || lang.equals("en") || lang.equals("pt"))) {
+            store.setLockLanguage(lang);
+        }
+
+        Integer age = parseAge(params.get("child_age"));
+        if (age != null) store.setChildAge(age);
+
+        String email = params.get("email");
+        String appPassword = params.get("app_password");
+        if (email != null && !email.trim().isEmpty() && appPassword != null && !appPassword.trim().isEmpty()) {
+            store.setEmailCredentials(email.trim(), appPassword.trim());
+            EmailSender.sendInitialSecretRecoveryPassword(context);
+        }
+        return AdminWebServer.redirect("/login");
+    }
+
+    // ---- Login / lockout ----
+
+    Response handleLogin(Map<String, String> params) {
+        synchronized (loginLock) {
+            long now = System.currentTimeMillis();
+            long lockoutUntil = store.getLockoutUntil();
+            if (now < lockoutUntil) {
+                long remainingSec = (lockoutUntil - now) / 1000;
+                return AdminWebServer.page(AdminTemplates.loginPageHtml("Too many failed attempts. Try again in " + remainingSec + "s."));
+            }
+
+            String password = params.get("password");
+            boolean ok = password != null
+                    && PasswordUtil.verify(password, store.getPasswordSalt(), store.getPasswordHash());
+
+            if (ok) {
+                store.resetLockout();
+                String token = randomToken();
+                store.setSession(token, randomToken(), now);
+                Response resp = AdminWebServer.redirect("/");
+                resp.addHeader("Set-Cookie", AdminWebServer.COOKIE_NAME + "=" + token + "; Path=/; HttpOnly; SameSite=Strict");
+                return resp;
+            }
+
+            int attempts = store.getFailedAttempts() + 1;
+            if (attempts >= MAX_ATTEMPTS_BEFORE_LOCKOUT) {
+                int stage = store.getLockoutStage() + 1;
+                long durationMs = (stage <= 3 ? 5 : 30) * 60 * 1000L;
+                store.setLockout(now + durationMs, stage);
+                store.setFailedAttempts(0);
+                Log.w(TAG, "LOCKOUT stage=" + stage + " duration=" + (durationMs / 60000) + "min");
+                EmailSender.sendAsync(context, "Suspicious login attempts on the web admin panel",
+                        MAX_ATTEMPTS_BEFORE_LOCKOUT + " wrong password attempts in a row were just made on the "
+                                + "Screen Locker web admin panel. Login is now locked for "
+                                + (durationMs / 60000) + " minutes.\n\n"
+                                + "If this wasn't you, someone on your home network may be trying to "
+                                + "guess the password.",
+                        (success, error) -> Log.i(TAG, "Lockout email: "
+                                + (success ? "sent" : "failed (" + error + ")")));
+                return AdminWebServer.page(AdminTemplates.loginPageHtml("Too many failed attempts. Locked for " + (durationMs / 60000) + " minutes."));
+            }
+            store.setFailedAttempts(attempts);
+            return AdminWebServer.page(AdminTemplates.loginPageHtml("Wrong password (" + attempts + "/" + MAX_ATTEMPTS_BEFORE_LOCKOUT + " attempts)."));
+        }
+    }
+
+    // ---- Forgot password (spec 4.1 4-digit code + spec 4.2 secret password) ----
+
+    Response handleRequestCode() {
+        if (!store.isEmailConfigured()) {
+            return AdminWebServer.page(AdminTemplates.forgotPasswordHtml("Email isn't configured for this tablet — ask whoever "
+                    + "set it up, or use the on-device recovery (gear icon on the lock screen).", null));
+        }
+        long sinceLast = System.currentTimeMillis() - store.getEmailCodeLastSent();
+        if (sinceLast < EMAIL_CODE_RESEND_COOLDOWN_MS) {
+            long waitSec = (EMAIL_CODE_RESEND_COOLDOWN_MS - sinceLast) / 1000;
+            return AdminWebServer.page(AdminTemplates.forgotPasswordHtml("Please wait " + waitSec + "s before requesting another code.", null));
+        }
+        String code = String.format("%04d", new SecureRandom().nextInt(10000));
+        store.setEmailCode(code, System.currentTimeMillis() + EMAIL_CODE_TTL_MS);
+        long ttlMinutes = EMAIL_CODE_TTL_MS / 60_000L;
+        EmailSender.sendAsync(context, "Your recovery code",
+                "Your 4-digit code to reset the web admin password is:\n\n" + code
+                        + "\n\nIt expires in " + ttlMinutes + " minutes and allows "
+                        + MAX_EMAIL_CODE_ATTEMPTS + " attempts.",
+                (success, error) -> Log.i(TAG, "Recovery code email: "
+                        + (success ? "sent" : "failed (" + error + ")")));
+        return AdminWebServer.page(AdminTemplates.forgotPasswordHtml(null,
+                "Code sent — check your email. It expires in " + ttlMinutes + " minutes."));
+    }
+
+    Response handleForgotPasswordReset(Map<String, String> params) {
+        String token = params.getOrDefault("token", "").trim();
+        String newPassword = params.get("new_password");
+        String confirm = params.get("confirm");
+
+        if (newPassword == null || newPassword.length() < 4) {
+            return AdminWebServer.page(AdminTemplates.forgotPasswordHtml("New password must be at least 4 characters.", null));
+        }
+        if (!newPassword.equals(confirm)) {
+            return AdminWebServer.page(AdminTemplates.forgotPasswordHtml("Passwords do not match.", null));
+        }
+
+        boolean viaSecret = store.hasSecretRecoveryPassword()
+                && PasswordUtil.verify(token, store.getSecretRecoveryPasswordSalt(),
+                        store.getSecretRecoveryPasswordHash());
+        boolean viaCode = false;
+        if (!viaSecret) {
+            synchronized (emailCodeLock) {
+                String code = store.getEmailCode();
+                long expiry = store.getEmailCodeExpiry();
+                if (code != null && System.currentTimeMillis() < expiry) {
+                    if (PasswordUtil.constantTimeEquals(token, code)) {
+                        viaCode = true;
+                    } else {
+                        int attempts = store.getEmailCodeAttempts() + 1;
+                        if (attempts >= MAX_EMAIL_CODE_ATTEMPTS) {
+                            store.clearEmailCode();
+                            return AdminWebServer.page(AdminTemplates.forgotPasswordHtml("Too many wrong codes — request a new one.", null));
+                        }
+                        store.setEmailCodeAttempts(attempts);
+                    }
+                }
+            }
+        }
+
+        if (!viaSecret && !viaCode) {
+            return AdminWebServer.page(AdminTemplates.forgotPasswordHtml("That code/password is wrong or expired.", null));
+        }
+
+        String salt = PasswordUtil.randomSalt();
+        store.setPassword(PasswordUtil.hash(newPassword, salt), salt);
+        store.clearSession();
+        store.resetLockout();
+        store.clearEmailCode();
+        Log.i(TAG, "Password reset via " + (viaSecret ? "secret recovery password" : "4-digit email code"));
+
+        if (viaSecret) {
+            // Single-use (spec 4.2): regenerate and re-send immediately.
+            EmailSender.sendInitialSecretRecoveryPassword(context);
+        }
+        EmailSender.sendAsync(context, "Web admin password was reset",
+                "The web admin password was just reset via the \"Forgot password\" page, using "
+                        + (viaSecret ? "your secret recovery password" : "a 4-digit email code") + ".",
+                (success, error) -> Log.i(TAG, "Password reset confirmation email: "
+                        + (success ? "sent" : "failed (" + error + ")")));
+
+        return AdminWebServer.redirect("/login");
+    }
+
+    // ---- Dashboard actions ----
+
+    Response handleQuickLock(Map<String, String> params) {
+        String text = params.get("text");
+        if (text == null || text.trim().isEmpty()) text = store.getQuickLockText();
+        int minutes = 0;
+        try {
+            minutes = Integer.parseInt(params.getOrDefault("minutes", "0").trim());
+        } catch (NumberFormatException ignored) {
+        }
+        LockController.lockNow(context, text, minutes);
+        ScheduleEnforcer.enforceNow(context);
+        Log.i(TAG, "Quick lock triggered from web UI, text=\"" + text + "\", minutes=" + minutes);
+        return AdminWebServer.redirect("/");
+    }
+
+    Response handleSaveTemplates(Map<String, String> params) {
+        String raw = params.getOrDefault("templates", "");
+        List<String> templateLines = new ArrayList<>();
+        for (String line : raw.split("\n")) {
+            String t = line.trim();
+            if (!t.isEmpty()) templateLines.add(t);
+        }
+        store.setQuickLockTemplates(templateLines);
+        Log.i(TAG, "Quick lock templates updated from web UI, count=" + templateLines.size());
+        return AdminWebServer.redirect("/");
+    }
+
+    private static Integer parseAge(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return null;
+        try {
+            int age = Integer.parseInt(raw.trim());
+            return Math.max(MathDifficulty.MIN_AGE, Math.min(age, MathDifficulty.MAX_AGE));
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    Response handleChildAge(Map<String, String> params) {
+        Integer age = parseAge(params.get("child_age"));
+        if (age != null) {
+            store.setChildAge(age);
+            Log.i(TAG, "Child age updated from web UI: " + age);
+        }
+        return AdminWebServer.redirect("/");
+    }
+
+    Response handleLanguage(Map<String, String> params) {
+        String lang = params.get("lang");
+        if (lang != null && (lang.equals("ru") || lang.equals("en") || lang.equals("pt"))) {
+            store.setLockLanguage(lang);
+            Log.i(TAG, "Lock screen language changed to " + lang);
+            // Re-render an already-visible lock screen with the new language
+            // immediately, instead of leaving it stale until the next lock event.
+            ScheduleEnforcer.enforceNow(context);
+        }
+        return AdminWebServer.redirect("/");
+    }
+
+    Response handleEmail(Map<String, String> params) {
+        String email = params.get("email");
+        String appPassword = params.get("app_password");
+        if (email == null || email.trim().isEmpty() || appPassword == null || appPassword.trim().isEmpty()) {
+            return AdminWebServer.redirect("/");
+        }
+        boolean wasConfigured = store.isEmailConfigured();
+        store.setEmailCredentials(email.trim(), appPassword.trim());
+        Log.i(TAG, "Recovery email " + (wasConfigured ? "updated" : "configured") + " from dashboard");
+        if (!wasConfigured) {
+            // Spec 4.2: first time email is configured, immediately send a secret recovery password.
+            EmailSender.sendInitialSecretRecoveryPassword(context);
+        }
+        return AdminWebServer.redirect("/");
+    }
+
+    Response handleQuickLockStop() {
+        LockController.unlock(context);
+        ScheduleEnforcer.enforceNow(context);
+        Log.i(TAG, "Quick lock stopped from web UI");
+        return AdminWebServer.redirect("/");
+    }
+
+    Response handleAppearance(Map<String, String> params) {
+        int bg = parseHexColor(params.get("bg"), store.getLockBgColor());
+        int text = parseHexColor(params.get("text"), store.getLockTextColor());
+        String font = params.get("font");
+        if (font == null || font.trim().isEmpty()) font = store.getLockFont();
+        store.setLockAppearance(bg, text, font);
+        Log.i(TAG, "Lock screen appearance updated from web UI");
+        // Re-render an already-visible lock screen with the new colors/font
+        // immediately, instead of leaving it stale until the next lock event.
+        ScheduleEnforcer.enforceNow(context);
+        return AdminWebServer.redirect("/");
+    }
+
+    private static int parseHexColor(String hex, int fallback) {
+        if (hex == null) return fallback;
+        hex = hex.trim();
+        if (hex.startsWith("#")) hex = hex.substring(1);
+        try {
+            return 0xFF000000 | Integer.parseInt(hex, 16);
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
+
+    Response handleScheduleSave(Map<String, String> params) {
+        // Validate everything before saving anything — a typo on one day
+        // shouldn't half-apply the rest, and silently reinterpreting bad
+        // input (previously: unparseable -> 08:00/20:00, end<=start -> end
+        // = start, locking the whole day) hid real mistakes instead of
+        // catching them (see SPEC review section 3).
+        boolean[] restricted = new boolean[7];
+        int[] starts = new int[7];
+        int[] ends = new int[7];
+        for (int day = 0; day < 7; day++) {
+            restricted[day] = "1".equals(params.get("restricted_" + day));
+            Integer start = parseMinutesStrict(params.get("start_" + day));
+            Integer end = parseMinutesStrict(params.get("end_" + day));
+            if (restricted[day] && (start == null || end == null)) {
+                return AdminWebServer.page(templates.scheduleHtml(AdminTemplates.DAY_NAMES[day] + ": enter both times as HH:MM.", params));
+            }
+            if (restricted[day] && end <= start) {
+                return AdminWebServer.page(templates.scheduleHtml(AdminTemplates.DAY_NAMES[day] + ": end time must be after start time "
+                        + "(no overnight windows in this version).", params));
+            }
+            starts[day] = start != null ? start : 8 * 60;
+            ends[day] = end != null ? end : 20 * 60;
+        }
+        for (int day = 0; day < 7; day++) {
+            store.setDaySchedule(day, restricted[day], starts[day], ends[day]);
+        }
+        ScheduleEnforcer.enforceNow(context);
+        Log.i(TAG, "Schedule saved from web UI");
+        return AdminWebServer.page(templates.scheduleHtml("Schedule saved."));
+    }
+
+    Response handleBonus(Map<String, String> params) {
+        int minutes = 0;
+        try {
+            minutes = Integer.parseInt(params.getOrDefault("minutes", "0"));
+        } catch (NumberFormatException ignored) {
+        }
+        minutes = Math.max(0, Math.min(minutes, 24 * 60));
+        store.setBonusUntil(System.currentTimeMillis() + minutes * 60_000L);
+        if (minutes > 0) {
+            // Bonus time means "let them in right now" — release an active
+            // forced/quick lock (3.3) too, not just the schedule.
+            LockController.unlock(context);
+        }
+        ScheduleEnforcer.enforceNow(context);
+        Log.i(TAG, "Bonus time granted: " + minutes + " minutes");
+        return AdminWebServer.redirect("/");
+    }
+
+    /** Null means "not a valid HH:MM" — caller decides whether that's an
+     * error worth rejecting or a safe default to fall back to. */
+    private static Integer parseMinutesStrict(String hhmm) {
+        if (hhmm == null || !hhmm.matches("\\d{1,2}:\\d{2}")) return null;
+        String[] parts = hhmm.split(":");
+        int h = Integer.parseInt(parts[0]);
+        int m = Integer.parseInt(parts[1]);
+        if (h < 0 || h > 23 || m < 0 || m > 59) return null;
+        return h * 60 + m;
+    }
+
+    /**
+     * Turns off the web server itself (spec 3.9) — for a hostile/untrusted
+     * network. The service stop is async, so this request finishes writing
+     * its response before the server actually goes down. Re-enabling it
+     * requires physical access to the tablet (local Admin panel, spec 4.3) —
+     * there is no remote way back on by design.
+     */
+    Response handleDisableWebServer() {
+        Log.i(TAG, "Web server disabling itself (requested from dashboard)");
+        store.setWebServerDisabled(true);
+        new android.os.Handler(context.getMainLooper()).postDelayed(() ->
+                context.stopService(new android.content.Intent(context, WebServerService.class)), 1000);
+        return AdminWebServer.page(AdminTemplates.webServerDisabledHtml());
+    }
+
+    Response handleFactoryReset() {
+        Log.w(TAG, "Factory reset requested from dashboard — wiping all app settings");
+        store.factoryReset();
+        ScheduleEnforcer.enforceNow(context);
+        return AdminWebServer.redirectClearingCookie("/setup");
+    }
+
+    // ---- OTA app updates (developer feature) ----
+    //
+    // Off by default (must be explicitly enabled on the dashboard) and, even
+    // when enabled, pushing a build needs TWO things the login password alone
+    // doesn't give you: an authenticated session AND a fresh one-time token
+    // that's only ever delivered by email — so a stolen/guessed admin
+    // password alone can't push a build. The install step itself is still
+    // backstopped by Android's own APK signature check (an update must be
+    // signed with the same key as what's installed) — though that backstop
+    // is only as strong as the signing key behind it; a debug-signed build
+    // shares the common SDK debug key, so this really matters for a
+    // release-signed build with a private keystore, not for debug testing.
+
+    Response handleOtaToggle(Map<String, String> params) {
+        boolean enable = "1".equals(params.get("enabled"));
+        store.setOtaUpdatesEnabled(enable);
+        if (!enable) {
+            // Closing the door all the way: no token or staged build left
+            // lying around for whenever it gets turned back on.
+            store.clearUpdateToken();
+            UpdateInstaller.stagedFile(context).delete();
+        }
+        Log.i(TAG, "OTA updates " + (enable ? "enabled" : "disabled") + " from dashboard");
+        return AdminWebServer.redirect("/");
+    }
+
+    // ---- mDNS "easier address" (spec 3.11) ----
+
+    Response handleMdnsToggle(Map<String, String> params) {
+        boolean enable = "1".equals(params.get("enabled"));
+        store.setMdnsEnabled(enable);
+        String boundIp = WebServerService.getBoundIp();
+        if (enable && boundIp != null) {
+            MdnsAdvertiser.start(context, store.getMdnsHostname(), WebServerService.PORT, boundIp);
+        } else {
+            MdnsAdvertiser.stop();
+        }
+        Log.i(TAG, "mDNS " + (enable ? "enabled" : "disabled") + " from dashboard");
+        return AdminWebServer.redirect("/");
+    }
+
+    Response handleMdnsHostname(Map<String, String> params) {
+        String sanitized = MdnsAdvertiser.sanitizeHostname(params.get("hostname"));
+        store.setMdnsHostname(sanitized);
+        String boundIp = WebServerService.getBoundIp();
+        if (store.isMdnsEnabled() && boundIp != null) {
+            MdnsAdvertiser.start(context, sanitized, WebServerService.PORT, boundIp);
+        }
+        Log.i(TAG, "mDNS hostname set to " + sanitized);
+        return AdminWebServer.redirect("/");
+    }
+
+    Response handleRequestUpdateToken() {
+        if (!store.isOtaUpdatesEnabled() || !store.isEmailConfigured()) {
+            return AdminWebServer.redirect("/");
+        }
+        long sinceLast = System.currentTimeMillis() - store.getUpdateTokenLastSent();
+        if (sinceLast < UPDATE_TOKEN_RESEND_COOLDOWN_MS) {
+            return AdminWebServer.redirect("/");
+        }
+        String token = randomToken();
+        store.setUpdateToken(token, System.currentTimeMillis() + UPDATE_TOKEN_TTL_MS);
+        String addr = WebServerService.getBoundAddress();
+        String mdnsAddr = WebServerService.getBoundMdnsAddress();
+        // The upload command always uses the raw IP, not the mDNS name — curl
+        // on the sender's machine shouldn't depend on local-network mDNS
+        // resolution actually being set up there too.
+        String placeholderAddr = "<tablet-ip>:" + WebServerService.PORT;
+        String curlLine = addr != null
+                ? "curl -T your-build.apk -H \"X-Update-Token: " + token + "\" -b cookies.txt http://" + addr + "/update"
+                : "curl -T your-build.apk -H \"X-Update-Token: " + token + "\" -b cookies.txt http://" + placeholderAddr + "/update";
+        String mdnsNote = mdnsAddr != null
+                ? "\n(Browser-only shortcut: the dashboard is also reachable at http://" + mdnsAddr
+                        + " — the curl command above still uses the IP directly, for reliability.)\n"
+                : "";
+        long tokenTtlMinutes = UPDATE_TOKEN_TTL_MS / 60_000L;
+        EmailSender.sendAsync(context, "Your one-time app-update token",
+                "Your one-time token to push a new app build to the tablet is:\n\n" + token
+                        + "\n\nIt expires in " + tokenTtlMinutes + " minutes and works once. "
+                        + "Steps to push and install a build:\n\n"
+                        + "1. Make sure cookies.txt holds a logged-in session (curl -c cookies.txt -X POST "
+                        + "http://" + (addr != null ? addr : placeholderAddr) + "/login --data-urlencode \"password=...\").\n"
+                        + "2. Upload the build:\n   " + curlLine + "\n"
+                        + "3. Check the SHA-256 printed back matches your local build.\n"
+                        + "4. On the dashboard, click \"Install staged build now\" — then confirm the one "
+                        + "install prompt that appears on the tablet itself.\n" + mdnsNote
+                        + "\nIf you didn't request this, disable OTA updates from the dashboard and change "
+                        + "the admin password.",
+                (success, error) -> Log.i(TAG, "Update token email: "
+                        + (success ? "sent" : "failed (" + error + ")")));
+        Log.i(TAG, "Update token requested from dashboard");
+        return AdminWebServer.redirect("/");
+    }
+
+    Response handleUpdateUpload(IHTTPSession session) {
+        if (!store.isOtaUpdatesEnabled()) {
+            return newFixedLengthResponse(Response.Status.FORBIDDEN, "text/plain",
+                    "OTA updates are disabled. Enable them from the dashboard first.");
+        }
+        String providedToken = session.getHeaders().get("x-update-token");
+        String expectedToken = store.getUpdateToken();
+        boolean tokenOk = expectedToken != null
+                && System.currentTimeMillis() <= store.getUpdateTokenExpiry()
+                && providedToken != null
+                && PasswordUtil.constantTimeEquals(providedToken.trim(), expectedToken);
+        if (!tokenOk) {
+            Log.w(TAG, "Update upload rejected: missing, wrong, or expired token");
+            return newFixedLengthResponse(Response.Status.FORBIDDEN, "text/plain",
+                    "Missing, wrong, or expired update token. Request a fresh one from the dashboard.");
+        }
+        // Invalidate immediately, before touching the body — one-time means
+        // one-time even if the upload below fails partway through.
+        store.clearUpdateToken();
+
+        long contentLength;
+        try {
+            contentLength = Long.parseLong(session.getHeaders().get("content-length"));
+        } catch (Exception e) {
+            return newFixedLengthResponse(Response.Status.BAD_REQUEST, "text/plain", "Missing Content-Length.");
+        }
+        if (contentLength <= 0 || contentLength > MAX_UPDATE_UPLOAD_BYTES) {
+            return newFixedLengthResponse(Response.Status.BAD_REQUEST, "text/plain",
+                    "Upload size must be between 1 byte and " + (MAX_UPDATE_UPLOAD_BYTES / (1024 * 1024)) + " MB.");
+        }
+
+        java.io.File staging = new java.io.File(context.getFilesDir(), "staged_update.apk.part");
+        java.security.MessageDigest sha256;
+        try {
+            sha256 = java.security.MessageDigest.getInstance("SHA-256");
+        } catch (Exception e) {
+            return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, "text/plain", "Internal error");
+        }
+
+        try (java.io.InputStream in = session.getInputStream();
+             java.io.OutputStream out = new java.io.FileOutputStream(staging)) {
+            byte[] buf = new byte[8192];
+            long remaining = contentLength;
+            boolean first = true;
+            while (remaining > 0) {
+                int read = in.read(buf, 0, (int) Math.min(buf.length, remaining));
+                if (read < 0) break;
+                if (first) {
+                    // APK files are ZIPs — reject anything that doesn't even
+                    // start with the ZIP local-file-header magic bytes.
+                    if (read < 4 || buf[0] != 0x50 || buf[1] != 0x4B || buf[2] != 0x03 || buf[3] != 0x04) {
+                        staging.delete();
+                        return newFixedLengthResponse(Response.Status.BAD_REQUEST, "text/plain",
+                                "That doesn't look like a valid APK file.");
+                    }
+                    first = false;
+                }
+                out.write(buf, 0, read);
+                sha256.update(buf, 0, read);
+                remaining -= read;
+            }
+            if (remaining > 0) {
+                staging.delete();
+                return newFixedLengthResponse(Response.Status.BAD_REQUEST, "text/plain", "Upload was cut short.");
+            }
+        } catch (Exception e) {
+            staging.delete();
+            Log.e(TAG, "Update upload failed", e);
+            return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, "text/plain", "Upload failed.");
+        }
+
+        java.io.File staged = UpdateInstaller.stagedFile(context);
+        staged.delete();
+        staging.renameTo(staged);
+        String hashHex = toHex(sha256.digest());
+
+        Log.i(TAG, "New build staged: " + staged.length() + " bytes, sha256=" + hashHex);
+        EmailSender.sendAsync(context, "New app build uploaded",
+                "A new app build (" + staged.length() + " bytes, SHA-256 " + hashHex + ") was uploaded to "
+                        + "the tablet and is staged for install. If this wasn't you, disable OTA updates "
+                        + "immediately from the dashboard and change the admin password.",
+                (success, error) -> Log.i(TAG, "Update-upload alert email: "
+                        + (success ? "sent" : "failed (" + error + ")")));
+
+        return newFixedLengthResponse(Response.Status.OK, "text/plain",
+                "Staged OK.\nsize=" + staged.length() + "\nsha256=" + hashHex
+                        + "\n\nCall POST /update/install (authenticated) to trigger the installer on the tablet.");
+    }
+
+    Response handleInstallUpdate() {
+        if (!store.isOtaUpdatesEnabled()) {
+            return AdminWebServer.redirect("/");
+        }
+        java.io.File staged = UpdateInstaller.stagedFile(context);
+        if (!staged.exists()) {
+            return AdminWebServer.redirect("/");
+        }
+        boolean launched = UpdateInstaller.launchInstall(context, staged);
+        Log.i(TAG, "Install prompt " + (launched ? "triggered" : "FAILED to trigger") + " for staged build");
+        EmailSender.sendAsync(context, "App update install triggered",
+                "The install prompt for the staged app build was just triggered on the tablet.",
+                (success, error) -> Log.i(TAG, "Update-install alert email: "
+                        + (success ? "sent" : "failed (" + error + ")")));
+        return AdminWebServer.redirect("/");
+    }
+
+    private static String toHex(byte[] bytes) {
+        StringBuilder sb = new StringBuilder();
+        for (byte b : bytes) sb.append(String.format("%02x", b));
+        return sb.toString();
+    }
+
+    Response handleDisableAll(Map<String, String> params) {
+        boolean disable = "1".equals(params.get("disabled"));
+        store.setDisabledAll(disable);
+        if (disable) {
+            // "Disable everything" (3.8) promises to lift every restriction,
+            // including an active forced/quick lock (3.3), not just the schedule.
+            LockController.unlock(context);
+        }
+        ScheduleEnforcer.enforceNow(context);
+        Log.i(TAG, "Disable-all set to " + disable);
+        return AdminWebServer.redirect("/");
+    }
+
+    private String randomToken() {
+        byte[] bytes = new byte[24];
+        new SecureRandom().nextBytes(bytes);
+        return toHex(bytes);
+    }
+}
