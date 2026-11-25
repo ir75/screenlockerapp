@@ -840,6 +840,18 @@ public class AdminWebServer extends NanoHTTPD {
         return "<input type='hidden' name='csrf' value='" + escapeHtml(store.getCsrfToken()) + "'>";
     }
 
+    /** versionName from the manifest (P2 #18) — so "which build is on the
+     * tablet?" doesn't require pulling it via adb. */
+    private String appVersion() {
+        try {
+            String name = context.getPackageManager()
+                    .getPackageInfo(context.getPackageName(), 0).versionName;
+            return name != null ? name : "unknown";
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            return "unknown";
+        }
+    }
+
     private Response redirect(String location) {
         Response resp = newFixedLengthResponse(Response.Status.REDIRECT, "text/plain", "");
         resp.addHeader("Location", location);
@@ -1006,6 +1018,7 @@ public class AdminWebServer extends NanoHTTPD {
         }
         return layout("Screen Locker — Dashboard", "<div class='card'>"
                 + "<h1>Screen Locker</h1>"
+                + "<p class='muted'>Version " + escapeHtml(appVersion()) + "</p>"
                 + "<p class='muted'>Restrictions: " + (disabled ? "all DISABLED" : "active") + "</p>"
                 + "<p class='muted'>Currently locked: " + (currentlyLocked ? "yes" : "no") + "</p>"
                 + "<p class='muted'>" + bonusLine + "</p>"

@@ -120,7 +120,7 @@ public class OverlayService extends Service {
 
     private android.app.Notification buildNotification() {
         return new NotificationCompat.Builder(this, CHANNEL_ID)
-                .setContentTitle("ScreenLocker PoC")
+                .setContentTitle("Screen Locker")
                 .setContentText("Lock overlay active")
                 .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
                 .build();

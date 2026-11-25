@@ -9,11 +9,9 @@ import org.json.JSONException;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Persistent app state backing the web UI: password hash, lockout counters,
- * quick-lock text, and the "disable everything" flag. Plain SharedPreferences
- * for the PoC stage — no schedule engine yet (tracked separately).
- */
+/** Persistent app state: password hash, schedule, lockout counters, quick-lock
+ * text, and every other setting — the single SharedPreferences-backed store
+ * all other classes read and write through. */
 public class SettingsStore {
     private static final String PREFS = "screenlocker_settings";
 
