@@ -27,6 +27,44 @@ public class SettingsStore {
     private static final String KEY_SESSION_LAST_ACTIVE = "session_last_active";
     private static final String KEY_CSRF_TOKEN = "csrf_token";
 
+    // Schedule (per-day keys below use these as a prefix + dayIndex)
+    private static final String KEY_SCHED_RESTRICTED_PREFIX = "sched_restricted_";
+    private static final String KEY_SCHED_START_PREFIX = "sched_start_";
+    private static final String KEY_SCHED_END_PREFIX = "sched_end_";
+    private static final String KEY_BONUS_UNTIL = "bonus_until";
+    private static final String KEY_FORCED_LOCK = "forced_lock";
+    private static final String KEY_FORCED_LOCK_UNTIL = "forced_lock_until";
+
+    private static final String KEY_MATH_LOCKOUT_UNTIL = "math_lockout_until";
+
+    private static final String KEY_RECOVERY_EMAIL = "recovery_email";
+    private static final String KEY_EMAIL_API_KEY = "email_api_key";
+
+    private static final String KEY_EMAIL_CODE = "email_code";
+    private static final String KEY_EMAIL_CODE_EXPIRY = "email_code_expiry";
+    private static final String KEY_EMAIL_CODE_ATTEMPTS = "email_code_attempts";
+    private static final String KEY_EMAIL_CODE_LAST_SENT = "email_code_last_sent";
+
+    private static final String KEY_SECRET_RECOVERY_PASSWORD = "secret_recovery_password";
+
+    private static final String KEY_LOCK_BG_COLOR = "lock_bg_color";
+    private static final String KEY_LOCK_TEXT_COLOR = "lock_text_color";
+    private static final String KEY_LOCK_FONT = "lock_font";
+
+    private static final String KEY_QUICK_LOCK_TEMPLATES = "quick_lock_templates";
+    private static final String KEY_LOCK_LANGUAGE = "lock_language";
+    private static final String KEY_CHILD_AGE = "child_age";
+    private static final String KEY_PENDING_EMAILS = "pending_emails";
+    private static final String KEY_TOUR_SEEN = "tour_seen";
+
+    private static final String KEY_OTA_UPDATES_ENABLED = "ota_updates_enabled";
+    private static final String KEY_UPDATE_TOKEN = "update_token";
+    private static final String KEY_UPDATE_TOKEN_EXPIRY = "update_token_expiry";
+    private static final String KEY_UPDATE_TOKEN_LAST_SENT = "update_token_last_sent";
+
+    private static final String KEY_MDNS_ENABLED = "mdns_enabled";
+    private static final String KEY_MDNS_HOSTNAME = "mdns_hostname";
+
     private final SharedPreferences prefs;
 
     public SettingsStore(Context context) {
@@ -153,31 +191,31 @@ public class SettingsStore {
     // on its own.
 
     public boolean isDayRestricted(int dayIndex) {
-        return prefs.getBoolean("sched_restricted_" + dayIndex, false);
+        return prefs.getBoolean(KEY_SCHED_RESTRICTED_PREFIX + dayIndex, false);
     }
 
     public int getDayStartMinutes(int dayIndex) {
-        return prefs.getInt("sched_start_" + dayIndex, 8 * 60);
+        return prefs.getInt(KEY_SCHED_START_PREFIX + dayIndex, 8 * 60);
     }
 
     public int getDayEndMinutes(int dayIndex) {
-        return prefs.getInt("sched_end_" + dayIndex, 20 * 60);
+        return prefs.getInt(KEY_SCHED_END_PREFIX + dayIndex, 20 * 60);
     }
 
     public void setDaySchedule(int dayIndex, boolean restricted, int startMinutes, int endMinutes) {
         prefs.edit()
-                .putBoolean("sched_restricted_" + dayIndex, restricted)
-                .putInt("sched_start_" + dayIndex, startMinutes)
-                .putInt("sched_end_" + dayIndex, endMinutes)
+                .putBoolean(KEY_SCHED_RESTRICTED_PREFIX + dayIndex, restricted)
+                .putInt(KEY_SCHED_START_PREFIX + dayIndex, startMinutes)
+                .putInt(KEY_SCHED_END_PREFIX + dayIndex, endMinutes)
                 .apply();
     }
 
     public long getBonusUntil() {
-        return prefs.getLong("bonus_until", 0);
+        return prefs.getLong(KEY_BONUS_UNTIL, 0);
     }
 
     public void setBonusUntil(long millis) {
-        prefs.edit().putLong("bonus_until", millis).apply();
+        prefs.edit().putLong(KEY_BONUS_UNTIL, millis).apply();
     }
 
     /**
@@ -188,46 +226,46 @@ public class SettingsStore {
      * both flags automatically.
      */
     public boolean isForcedLock() {
-        return prefs.getBoolean("forced_lock", false);
+        return prefs.getBoolean(KEY_FORCED_LOCK, false);
     }
 
     public void setForcedLock(boolean forced) {
-        prefs.edit().putBoolean("forced_lock", forced).apply();
+        prefs.edit().putBoolean(KEY_FORCED_LOCK, forced).apply();
     }
 
     /** 0 = no timer (lock holds until the next scheduled boundary, as before). */
     public long getForcedLockUntil() {
-        return prefs.getLong("forced_lock_until", 0);
+        return prefs.getLong(KEY_FORCED_LOCK_UNTIL, 0);
     }
 
     public void setForcedLockUntil(long millis) {
-        prefs.edit().putLong("forced_lock_until", millis).apply();
+        prefs.edit().putLong(KEY_FORCED_LOCK_UNTIL, millis).apply();
     }
 
     // ---- Recovery flow (spec 4.3) ----
 
     public long getMathLockoutUntil() {
-        return prefs.getLong("math_lockout_until", 0);
+        return prefs.getLong(KEY_MATH_LOCKOUT_UNTIL, 0);
     }
 
     public void setMathLockoutUntil(long millis) {
-        prefs.edit().putLong("math_lockout_until", millis).apply();
+        prefs.edit().putLong(KEY_MATH_LOCKOUT_UNTIL, millis).apply();
     }
 
     // ---- Email via Resend API (spec 5: sending-scoped API key, sends to self) ----
 
     public String getRecoveryEmail() {
-        return prefs.getString("recovery_email", null);
+        return prefs.getString(KEY_RECOVERY_EMAIL, null);
     }
 
     public String getEmailApiKey() {
-        return prefs.getString("email_api_key", null);
+        return prefs.getString(KEY_EMAIL_API_KEY, null);
     }
 
     public void setEmailCredentials(String email, String apiKey) {
         prefs.edit()
-                .putString("recovery_email", email)
-                .putString("email_api_key", apiKey)
+                .putString(KEY_RECOVERY_EMAIL, email)
+                .putString(KEY_EMAIL_API_KEY, apiKey)
                 .apply();
     }
 
@@ -238,75 +276,75 @@ public class SettingsStore {
     // ---- 4-digit email recovery code (spec 4.1) ----
 
     public String getEmailCode() {
-        return prefs.getString("email_code", null);
+        return prefs.getString(KEY_EMAIL_CODE, null);
     }
 
     public long getEmailCodeExpiry() {
-        return prefs.getLong("email_code_expiry", 0);
+        return prefs.getLong(KEY_EMAIL_CODE_EXPIRY, 0);
     }
 
     public int getEmailCodeAttempts() {
-        return prefs.getInt("email_code_attempts", 0);
+        return prefs.getInt(KEY_EMAIL_CODE_ATTEMPTS, 0);
     }
 
     public long getEmailCodeLastSent() {
-        return prefs.getLong("email_code_last_sent", 0);
+        return prefs.getLong(KEY_EMAIL_CODE_LAST_SENT, 0);
     }
 
     public void setEmailCode(String code, long expiryMillis) {
         prefs.edit()
-                .putString("email_code", code)
-                .putLong("email_code_expiry", expiryMillis)
-                .putInt("email_code_attempts", 0)
-                .putLong("email_code_last_sent", System.currentTimeMillis())
+                .putString(KEY_EMAIL_CODE, code)
+                .putLong(KEY_EMAIL_CODE_EXPIRY, expiryMillis)
+                .putInt(KEY_EMAIL_CODE_ATTEMPTS, 0)
+                .putLong(KEY_EMAIL_CODE_LAST_SENT, System.currentTimeMillis())
                 .apply();
     }
 
     public void setEmailCodeAttempts(int n) {
-        prefs.edit().putInt("email_code_attempts", n).apply();
+        prefs.edit().putInt(KEY_EMAIL_CODE_ATTEMPTS, n).apply();
     }
 
     public void clearEmailCode() {
-        prefs.edit().remove("email_code").putLong("email_code_expiry", 0).apply();
+        prefs.edit().remove(KEY_EMAIL_CODE).putLong(KEY_EMAIL_CODE_EXPIRY, 0).apply();
     }
 
     // ---- Secret recovery password, offline-delivered via email (spec 4.2) ----
 
     public String getSecretRecoveryPassword() {
-        return prefs.getString("secret_recovery_password", null);
+        return prefs.getString(KEY_SECRET_RECOVERY_PASSWORD, null);
     }
 
     public void setSecretRecoveryPassword(String password) {
-        prefs.edit().putString("secret_recovery_password", password).apply();
+        prefs.edit().putString(KEY_SECRET_RECOVERY_PASSWORD, password).apply();
     }
 
     // ---- Lock screen appearance: text/colors/font (spec 3.4) ----
 
     public int getLockBgColor() {
-        return prefs.getInt("lock_bg_color", android.graphics.Color.BLACK);
+        return prefs.getInt(KEY_LOCK_BG_COLOR, android.graphics.Color.BLACK);
     }
 
     public int getLockTextColor() {
-        return prefs.getInt("lock_text_color", android.graphics.Color.WHITE);
+        return prefs.getInt(KEY_LOCK_TEXT_COLOR, android.graphics.Color.WHITE);
     }
 
     /** One of "default" / "sans" / "serif" / "monospace". */
     public String getLockFont() {
-        return prefs.getString("lock_font", "default");
+        return prefs.getString(KEY_LOCK_FONT, "default");
     }
 
     public void setLockAppearance(int bgColor, int textColor, String font) {
         prefs.edit()
-                .putInt("lock_bg_color", bgColor)
-                .putInt("lock_text_color", textColor)
-                .putString("lock_font", font)
+                .putInt(KEY_LOCK_BG_COLOR, bgColor)
+                .putInt(KEY_LOCK_TEXT_COLOR, textColor)
+                .putString(KEY_LOCK_FONT, font)
                 .apply();
     }
 
     // ---- Saved quick-lock templates (spec 3.3), separate from the one-off text ----
 
     public List<String> getQuickLockTemplates() {
-        String raw = prefs.getString("quick_lock_templates", "Time to sleep\nHomework time");
+        String raw = prefs.getString(KEY_QUICK_LOCK_TEMPLATES, "Time to sleep\nHomework time");
         List<String> list = new ArrayList<>();
         for (String line : raw.split("\n")) {
             String t = line.trim();
@@ -316,41 +354,41 @@ public class SettingsStore {
     }
 
     public void setQuickLockTemplates(List<String> templates) {
-        prefs.edit().putString("quick_lock_templates", String.join("\n", templates)).apply();
+        prefs.edit().putString(KEY_QUICK_LOCK_TEMPLATES, String.join("\n", templates)).apply();
     }
 
     // ---- Lock screen language (spec 3.7): "ru" / "en" / "pt", manually chosen ----
 
     public String getLockLanguage() {
-        return prefs.getString("lock_language", "ru");
+        return prefs.getString(KEY_LOCK_LANGUAGE, "ru");
     }
 
     public void setLockLanguage(String lang) {
-        prefs.edit().putString("lock_language", lang).apply();
+        prefs.edit().putString(KEY_LOCK_LANGUAGE, lang).apply();
     }
 
     // ---- Child's age, drives math-challenge difficulty (spec 4.3) ----
 
     public int getChildAge() {
-        return prefs.getInt("child_age", 8);
+        return prefs.getInt(KEY_CHILD_AGE, 8);
     }
 
     public void setChildAge(int age) {
-        prefs.edit().putInt("child_age", age).apply();
+        prefs.edit().putInt(KEY_CHILD_AGE, age).apply();
     }
 
     // ---- Pending email queue (spec 4.1-4.3: retry once connectivity returns) ----
 
     public JSONArray getPendingEmails() {
         try {
-            return new JSONArray(prefs.getString("pending_emails", "[]"));
+            return new JSONArray(prefs.getString(KEY_PENDING_EMAILS, "[]"));
         } catch (JSONException e) {
             return new JSONArray();
         }
     }
 
     public void setPendingEmails(JSONArray emails) {
-        prefs.edit().putString("pending_emails", emails.toString()).apply();
+        prefs.edit().putString(KEY_PENDING_EMAILS, emails.toString()).apply();
     }
 
     // ---- Factory reset: wipe this app's own settings only (not Device Admin/overlay OS grants) ----
@@ -362,11 +400,11 @@ public class SettingsStore {
     // ---- First-run illustrated tour: shown once, skippable ----
 
     public boolean isTourSeen() {
-        return prefs.getBoolean("tour_seen", false);
+        return prefs.getBoolean(KEY_TOUR_SEEN, false);
     }
 
     public void setTourSeen(boolean seen) {
-        prefs.edit().putBoolean("tour_seen", seen).apply();
+        prefs.edit().putBoolean(KEY_TOUR_SEEN, seen).apply();
     }
 
     // ---- OTA app updates (developer feature): off by default, gated by a
@@ -374,53 +412,53 @@ public class SettingsStore {
     // /update*). ----
 
     public boolean isOtaUpdatesEnabled() {
-        return prefs.getBoolean("ota_updates_enabled", false);
+        return prefs.getBoolean(KEY_OTA_UPDATES_ENABLED, false);
     }
 
     public void setOtaUpdatesEnabled(boolean enabled) {
-        prefs.edit().putBoolean("ota_updates_enabled", enabled).apply();
+        prefs.edit().putBoolean(KEY_OTA_UPDATES_ENABLED, enabled).apply();
     }
 
     public String getUpdateToken() {
-        return prefs.getString("update_token", null);
+        return prefs.getString(KEY_UPDATE_TOKEN, null);
     }
 
     public long getUpdateTokenExpiry() {
-        return prefs.getLong("update_token_expiry", 0);
+        return prefs.getLong(KEY_UPDATE_TOKEN_EXPIRY, 0);
     }
 
     public long getUpdateTokenLastSent() {
-        return prefs.getLong("update_token_last_sent", 0);
+        return prefs.getLong(KEY_UPDATE_TOKEN_LAST_SENT, 0);
     }
 
     public void setUpdateToken(String token, long expiryMillis) {
         prefs.edit()
-                .putString("update_token", token)
-                .putLong("update_token_expiry", expiryMillis)
-                .putLong("update_token_last_sent", System.currentTimeMillis())
+                .putString(KEY_UPDATE_TOKEN, token)
+                .putLong(KEY_UPDATE_TOKEN_EXPIRY, expiryMillis)
+                .putLong(KEY_UPDATE_TOKEN_LAST_SENT, System.currentTimeMillis())
                 .apply();
     }
 
     public void clearUpdateToken() {
-        prefs.edit().remove("update_token").remove("update_token_expiry").apply();
+        prefs.edit().remove(KEY_UPDATE_TOKEN).remove(KEY_UPDATE_TOKEN_EXPIRY).apply();
     }
 
     // ---- mDNS (spec 3.11): off by default, lets the web panel be reached as
     // <hostname>.local instead of a raw IP. ----
 
     public boolean isMdnsEnabled() {
-        return prefs.getBoolean("mdns_enabled", false);
+        return prefs.getBoolean(KEY_MDNS_ENABLED, false);
     }
 
     public void setMdnsEnabled(boolean enabled) {
-        prefs.edit().putBoolean("mdns_enabled", enabled).apply();
+        prefs.edit().putBoolean(KEY_MDNS_ENABLED, enabled).apply();
     }
 
     public String getMdnsHostname() {
-        return prefs.getString("mdns_hostname", "screenlocker");
+        return prefs.getString(KEY_MDNS_HOSTNAME, "screenlocker");
     }
 
     public void setMdnsHostname(String hostname) {
-        prefs.edit().putString("mdns_hostname", hostname).apply();
+        prefs.edit().putString(KEY_MDNS_HOSTNAME, hostname).apply();
     }
 }

@@ -13,7 +13,6 @@ import android.os.Build;
  * SCHEDULE_EXACT_ALARM concerns, lower battery impact than polling.
  */
 public class EmailRetryScheduler {
-    private static final int REQUEST_CODE = 200;
     private static final long RETRY_DELAY_MS = 2 * 60_000L;
 
     public static void scheduleRetry(Context context) {
@@ -23,7 +22,7 @@ public class EmailRetryScheduler {
         Intent intent = new Intent(context, EmailRetryReceiver.class);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT
                 | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
-        PendingIntent pi = PendingIntent.getBroadcast(context, REQUEST_CODE, intent, flags);
+        PendingIntent pi = PendingIntent.getBroadcast(context, AppIds.REQUEST_CODE_EMAIL_RETRY, intent, flags);
 
         long triggerAt = System.currentTimeMillis() + RETRY_DELAY_MS;
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);

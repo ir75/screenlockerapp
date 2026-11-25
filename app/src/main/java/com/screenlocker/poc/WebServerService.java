@@ -69,7 +69,7 @@ public class WebServerService extends Service {
             return;
         }
 
-        startForeground(2, buildNotification(ip));
+        startForeground(AppIds.NOTIFICATION_WEB_SERVER, buildNotification(ip));
 
         try {
             server = new AdminWebServer(this, ip, PORT);
@@ -117,7 +117,7 @@ public class WebServerService extends Service {
      * Satisfy that contract with a throwaway notification, then stop immediately.
      */
     private void stopNeverStarted() {
-        startForeground(2, buildNotification(null));
+        startForeground(AppIds.NOTIFICATION_WEB_SERVER, buildNotification(null));
         stopForeground(true);
         stopSelf();
     }

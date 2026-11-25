@@ -21,7 +21,6 @@ import androidx.core.content.ContextCompat;
  */
 public class ScheduleEnforcer {
     private static final String TAG = "ScheduleEnforcer";
-    private static final int ALARM_REQUEST_CODE = 100;
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
 
     public static void enforceNow(Context context) {
@@ -78,7 +77,7 @@ public class ScheduleEnforcer {
         Intent intent = new Intent(context, ScheduleAlarmReceiver.class);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT
                 | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
-        PendingIntent pi = PendingIntent.getBroadcast(context, ALARM_REQUEST_CODE, intent, flags);
+        PendingIntent pi = PendingIntent.getBroadcast(context, AppIds.REQUEST_CODE_SCHEDULE_ALARM, intent, flags);
 
         // +1s so we land just after the boundary, not exactly on/before it.
         long triggerAt = nextBoundary + 1000;

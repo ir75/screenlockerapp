@@ -71,7 +71,7 @@ public class OverlayService extends Service {
     public void onCreate() {
         super.onCreate();
         createNotificationChannel();
-        startForeground(1, buildNotification());
+        startForeground(AppIds.NOTIFICATION_LOCK_OVERLAY, buildNotification());
         requestExclusiveAudioFocus();
         muteMusicStream();
         pauseActiveMediaSessions();
