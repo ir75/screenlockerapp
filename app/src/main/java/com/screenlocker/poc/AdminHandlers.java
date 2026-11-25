@@ -331,17 +331,27 @@ class AdminHandlers {
      * own thread, so this doesn't stall anyone else).
      */
     Response handleEmailTest(Map<String, String> params) {
-        String email = params.get("email");
-        String apiKey = params.get("app_password");
+        // The API key field is never pre-filled in the form (write-only, same
+        // as the Save button next to it), so leaving either field blank here
+        // means "use what's already saved" rather than "test nothing" — a
+        // parent who just wants to re-check an existing configuration
+        // shouldn't have to go dig up and retype the Resend key again.
+        String formEmail = params.get("email");
+        String email = (formEmail != null && !formEmail.trim().isEmpty())
+                ? formEmail.trim() : store.getRecoveryEmail();
+        String formApiKey = params.get("app_password");
+        String apiKey = (formApiKey != null && !formApiKey.trim().isEmpty())
+                ? formApiKey.trim() : store.getEmailApiKey();
+
         if (email == null || email.trim().isEmpty() || apiKey == null || apiKey.trim().isEmpty()) {
             return AdminWebServer.page(AdminTemplates.emailTestResultHtml(false,
-                    "Enter both a recovery email and a Resend API key above first, then try again."));
+                    "Enter a recovery email and a Resend API key above (or save them first), then try again."));
         }
         try {
-            EmailSender.sendTestEmailSync(email.trim(), apiKey.trim());
+            EmailSender.sendTestEmailSync(email, apiKey);
             Log.i(TAG, "Test email sent successfully");
             return AdminWebServer.page(AdminTemplates.emailTestResultHtml(true,
-                    "Test email sent to " + email.trim() + " — check your inbox."));
+                    "Test email sent to " + email + " — check your inbox."));
         } catch (Exception e) {
             Log.w(TAG, "Test email failed", e);
             return AdminWebServer.page(AdminTemplates.emailTestResultHtml(false,
