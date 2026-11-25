@@ -22,6 +22,8 @@ public class SettingsStore {
     private static final String KEY_LOCKOUT_UNTIL = "lockout_until";
     private static final String KEY_LOCKOUT_STAGE = "lockout_stage";
     private static final String KEY_QUICK_LOCK_TEXT = "quick_lock_text";
+    private static final String KEY_SCHEDULE_LOCK_TEXT = "schedule_lock_text";
+    private static final String KEY_SCHEDULE_LOCK_TEMPLATES = "schedule_lock_templates";
     private static final String KEY_DISABLED_ALL = "disabled_all";
     private static final String KEY_WEBSERVER_DISABLED = "webserver_disabled";
     private static final String KEY_SESSION_TOKEN = "session_token";
@@ -183,6 +185,23 @@ public class SettingsStore {
 
     public void setQuickLockText(String text) {
         prefs.edit().putString(KEY_QUICK_LOCK_TEXT, text).apply();
+    }
+
+    /**
+     * Message shown on the lock screen for a plain schedule-based lock (not
+     * a forced/quick lock, which uses getQuickLockText() instead) — a
+     * parent-editable counterpart to the old hardcoded, per-language
+     * R.string.lock_header ("LOCKED"/"ЗАБЛОКИРОВАНО"/"BLOQUEADO"). Same
+     * English-regardless-of-lock-language default as quick lock text — a
+     * parent who wants it in another language just types it in, exactly
+     * like the quick lock message.
+     */
+    public String getScheduleLockText() {
+        return prefs.getString(KEY_SCHEDULE_LOCK_TEXT, "Screen is locked");
+    }
+
+    public void setScheduleLockText(String text) {
+        prefs.edit().putString(KEY_SCHEDULE_LOCK_TEXT, text).apply();
     }
 
     public boolean isDisabledAll() {
@@ -423,6 +442,22 @@ public class SettingsStore {
 
     public void setQuickLockTemplates(List<String> templates) {
         prefs.edit().putString(KEY_QUICK_LOCK_TEMPLATES, String.join("\n", templates)).apply();
+    }
+
+    // ---- Saved schedule-lock message templates, mirrors quick-lock templates above ----
+
+    public List<String> getScheduleLockTemplates() {
+        String raw = prefs.getString(KEY_SCHEDULE_LOCK_TEMPLATES, "Screen is locked\nCome back later");
+        List<String> list = new ArrayList<>();
+        for (String line : raw.split("\n")) {
+            String t = line.trim();
+            if (!t.isEmpty()) list.add(t);
+        }
+        return list;
+    }
+
+    public void setScheduleLockTemplates(List<String> templates) {
+        prefs.edit().putString(KEY_SCHEDULE_LOCK_TEMPLATES, String.join("\n", templates)).apply();
     }
 
     // ---- Lock screen language (spec 3.7): "ru" / "en" / "pt", manually chosen ----

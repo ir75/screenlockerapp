@@ -117,6 +117,13 @@ public class AdminWebServer extends NanoHTTPD {
                 case "/":
                     store.touchSession(System.currentTimeMillis());
                     return page(templates.dashboardHtml());
+                case "/ping":
+                    // Polled every 30s by the dashboard's own JS (fetch) to
+                    // show a "Disconnected" badge if the tablet drops off the
+                    // network mid-session — deliberately tiny, no HTML page
+                    // or session-state work beyond the auth/session check
+                    // already done above.
+                    return newFixedLengthResponse(Response.Status.OK, "text/plain", "OK");
                 case "/quicklock":
                     if (method == Method.POST) return handlers.handleQuickLock(params);
                     break;
@@ -132,8 +139,17 @@ public class AdminWebServer extends NanoHTTPD {
                 case "/schedule":
                     if (method == Method.POST) return handlers.handleScheduleSave(params);
                     return page(templates.scheduleHtml(null));
+                case "/schedule/message":
+                    if (method == Method.POST) return handlers.handleScheduleMessage(params);
+                    break;
+                case "/schedule/templates":
+                    if (method == Method.POST) return handlers.handleSaveScheduleTemplates(params);
+                    break;
                 case "/bonus":
                     if (method == Method.POST) return handlers.handleBonus(params);
+                    break;
+                case "/bonus/cancel":
+                    if (method == Method.POST) return handlers.handleBonusCancel();
                     break;
                 case "/appearance":
                     if (method == Method.POST) return handlers.handleAppearance(params);

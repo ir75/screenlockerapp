@@ -231,19 +231,51 @@ public class OverlayService extends Service {
         addressLabel.setOnClickListener(v -> onHiddenTap());
     }
 
-    /** Spec 3.4 point 3: live countdown to next unlock. Self-stops once the lock
-     *  screen is navigated away from (countdownLabel gets detached by removeAllViews). */
+    static final long COUNTDOWN_SHOW_WITHIN_MS = 60 * 60_000L;
+
+    /**
+     * Live countdown to next unlock. Self-stops once the lock screen is
+     * navigated away from (countdownLabel gets detached by removeAllViews).
+     */
     private void updateCountdown() {
         if (countdownLabel == null || countdownLabel.getParent() == null) {
             return;
         }
-        if (!ScheduleChecker.isLockedNow(this)) {
-            countdownLabel.setText("");
-        } else {
-            long remainingMs = ScheduleChecker.computeNextBoundaryMillis(this) - System.currentTimeMillis();
-            countdownLabel.setText(formatCountdown(remainingMs));
-        }
+        Long remainingMs = computeCountdownMillis(this, java.time.LocalDateTime.now());
+        countdownLabel.setText(remainingMs != null ? formatCountdown(remainingMs) : "");
         countdownHandler.postDelayed(countdownTick, 1000);
+    }
+
+    /**
+     * Pure "how much time, if any, should the countdown show" logic, pulled
+     * out of updateCountdown() so it's testable without a real overlay
+     * window (mirrors ScheduleChecker's own now-as-a-parameter pattern).
+     * Null means "don't show a countdown".
+     *
+     * Two different locks, two different countdown rules — a quick/forced
+     * lock (3.3) is a short, deliberately-set duration where the remaining
+     * time is the whole point, so it counts down from the moment it's set.
+     * A schedule lock can span many hours (e.g. overnight) where a constant
+     * countdown would just be noise for most of it — so it only appears
+     * once there's under an hour left, same spirit as spec 3.4 point 3's
+     * original "live countdown to next unlock" but scoped down to when a
+     * parent/kid would actually want to watch it tick.
+     */
+    static Long computeCountdownMillis(android.content.Context context, java.time.LocalDateTime now) {
+        SettingsStore store = new SettingsStore(context);
+        long nowMillis = now.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+        if (store.isForcedLock()) {
+            long forcedUntil = store.getForcedLockUntil();
+            // 0 means "until next scheduled unlock" with no schedule to
+            // resolve that to a real timestamp (LockController.lockNow) —
+            // there's no known end to count down to.
+            return forcedUntil > 0 ? forcedUntil - nowMillis : null;
+        }
+        if (ScheduleChecker.isLockedAt(context, now)) {
+            long remaining = ScheduleChecker.computeNextBoundaryMillis(context, now) - nowMillis;
+            return remaining <= COUNTDOWN_SHOW_WITHIN_MS ? remaining : null;
+        }
+        return null;
     }
 
     private static String formatCountdown(long millis) {

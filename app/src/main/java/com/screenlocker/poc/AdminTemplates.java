@@ -45,6 +45,11 @@ class AdminTemplates {
                 + "button.danger{background:#dc2626}"
                 + ".error{color:#dc2626;margin-bottom:10px}"
                 + ".muted{color:#666;font-size:13px}"
+                + ".result-ok{background:#f0fdf4;border:1px solid #16a34a}"
+                + ".result-ok h1{color:#15803d}"
+                + ".result-ok p.detail{color:#166534}"
+                + ".result-fail{background:#fef2f2;border:1px solid #dc2626}"
+                + ".result-fail h1{color:#b91c1c}"
                 + "</style></head><body>" + body + "</body></html>";
     }
 
@@ -157,10 +162,12 @@ class AdminTemplates {
 
     /** Result of the dashboard's "Send test email" button. */
     static String emailTestResultHtml(boolean success, String message) {
-        String cls = success ? "muted" : "error";
-        return layout("Screen Locker — Test email", "<div class='card'>"
-                + "<h1>Test email</h1>"
-                + "<p class='" + cls + "'>" + escapeHtml(message) + "</p>"
+        String cardClass = success ? "card result-ok" : "card result-fail";
+        String icon = success ? "✓ " : "✗ ";
+        String textClass = success ? "detail" : "error";
+        return layout("Screen Locker — Test email", "<div class='" + cardClass + "'>"
+                + "<h1>" + icon + "Test email</h1>"
+                + "<p class='" + textClass + "'>" + escapeHtml(message) + "</p>"
                 + "<p class='muted' style='margin-top:10px'><a href='/'>&larr; Back to dashboard</a></p>"
                 + "</div>");
     }
@@ -171,7 +178,8 @@ class AdminTemplates {
         boolean currentlyLocked = !disabled
                 && (ScheduleChecker.isLockedNow(context) || store.isForcedLock());
         long bonusUntil = store.getBonusUntil();
-        String bonusLine = bonusUntil > System.currentTimeMillis()
+        boolean bonusActive = bonusUntil > System.currentTimeMillis();
+        String bonusLine = bonusActive
                 ? "Bonus time until " + java.time.Instant.ofEpochMilli(bonusUntil)
                         .atZone(java.time.ZoneId.systemDefault())
                         .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
@@ -201,7 +209,45 @@ class AdminTemplates {
                             .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss"))
                     : "No build staged, no pending token.";
         }
-        return layout("Screen Locker — Dashboard", "<div class='card'>"
+        String bonusBadge = "<div id='bonus-badge' style='display:" + (bonusActive ? "flex" : "none")
+                + ";align-items:center;gap:6px;position:fixed;top:10px;right:10px;"
+                + "background:rgba(37,99,235,.85);color:#fff;padding:6px 14px;border-radius:20px;"
+                + "font-size:13px;z-index:1000;box-shadow:0 2px 6px rgba(0,0,0,.2)'>"
+                + "Bonus: <span id='bonus-badge-time'></span></div>";
+        String bonusScript = "<script>(function(){"
+                + "var bonusUntil=" + bonusUntil + ";"
+                + "function pad(n){return n<10?'0'+n:''+n;}"
+                + "function fmt(ms){var t=Math.max(0,Math.floor(ms/1000));var h=Math.floor(t/3600);"
+                + "var m=Math.floor((t%3600)/60);var s=t%60;"
+                + "return h>0?(h+':'+pad(m)+':'+pad(s)):(m+':'+pad(s));}"
+                + "var timer=null;"
+                + "function tick(){var remaining=bonusUntil-Date.now();"
+                + "var badge=document.getElementById('bonus-badge');"
+                + "var status=document.getElementById('bonus-status');"
+                + "var cancelForm=document.getElementById('bonus-cancel-form');"
+                + "if(remaining<=0){if(status)status.textContent='No bonus time active';"
+                + "if(badge)badge.style.display='none';"
+                + "if(cancelForm)cancelForm.style.display='none';"
+                + "if(timer)clearInterval(timer);return;}"
+                + "if(status)status.textContent='Bonus time: '+fmt(remaining)+' remaining';"
+                + "var bt=document.getElementById('bonus-badge-time');if(bt)bt.textContent=fmt(remaining);}"
+                + "if(bonusUntil>Date.now()){tick();timer=setInterval(tick,1000);}"
+                + "})();</script>";
+        String disconnectedBadge = "<div id='disconnected-badge' style='display:none;align-items:center;gap:6px;"
+                + "position:fixed;top:10px;left:10px;background:rgba(220,38,38,.9);color:#fff;"
+                + "padding:6px 14px;border-radius:20px;font-size:13px;z-index:1000;"
+                + "box-shadow:0 2px 6px rgba(0,0,0,.2)'>Disconnected — tablet unreachable</div>";
+        String disconnectedScript = "<script>(function(){"
+                + "function check(){var badge=document.getElementById('disconnected-badge');"
+                + "var ctrl=('AbortController' in window)?new AbortController():null;"
+                + "var timeout=ctrl?setTimeout(function(){ctrl.abort();},5000):null;"
+                + "fetch('/ping',{method:'GET',cache:'no-store',signal:ctrl?ctrl.signal:undefined})"
+                + ".then(function(r){if(timeout)clearTimeout(timeout);"
+                + "if(badge)badge.style.display=r.ok?'none':'flex';})"
+                + ".catch(function(){if(timeout)clearTimeout(timeout);if(badge)badge.style.display='flex';});}"
+                + "check();setInterval(check,30000);"
+                + "})();</script>";
+        return layout("Screen Locker — Dashboard", bonusBadge + disconnectedBadge + "<div class='card'>"
                 + "<h1>Screen Locker</h1>"
                 + "<p class='muted'>Version " + escapeHtml(appVersion()) + "</p>"
                 + "<p class='muted'>Restrictions: " + (disabled ? "all DISABLED" : "active") + "</p>"
@@ -214,14 +260,41 @@ class AdminTemplates {
                 + "<h1>Schedule</h1>"
                 + "<p class='muted'>" + scheduleSummary() + "</p>"
                 + "<a href='/schedule'><button type='button'>Edit schedule</button></a>"
+                + "<hr style='margin:16px 0;border:none;border-top:1px solid #eee'>"
+                + "<form method='POST' action='/schedule/message'>" + csrfField()
+                + "<label>Message shown on the lock screen when locked by schedule</label>"
+                + "<input type='text' name='text' id='schedule_lock_text' value='"
+                + escapeHtml(store.getScheduleLockText()) + "'>"
+                + "<label>Or pick a saved template</label>"
+                + "<select onchange=\"if(this.value)document.getElementById('schedule_lock_text').value=this.value\">"
+                + "<option value=''>-- saved templates --</option>"
+                + scheduleTemplateOptionsHtml()
+                + "</select>"
+                + "<button type='submit'>Save message</button>"
+                + "</form>"
+                + "<details style='margin-top:12px'>"
+                + "<summary class='muted' style='cursor:pointer'>Edit saved templates</summary>"
+                + "<form method='POST' action='/schedule/templates'>" + csrfField()
+                + "<label>One per line</label>"
+                + "<textarea name='templates' rows='4' style='width:100%;box-sizing:border-box;padding:8px;"
+                + "border:1px solid #ccc;border-radius:4px;font-family:inherit'>"
+                + escapeHtml(String.join("\n", store.getScheduleLockTemplates())) + "</textarea>"
+                + "<button type='submit'>Save templates</button>"
+                + "</form></details>"
                 + "</div>"
                 + "<div class='card'>"
                 + "<h1>Bonus time</h1>"
+                + "<p class='muted' id='bonus-status'>" + escapeHtml(bonusLine) + "</p>"
                 + "<form method='POST' action='/bonus'>" + csrfField()
                 + "<label>Extra minutes (one-off, doesn't change the schedule)</label>"
                 + "<input type='text' name='minutes' value='30'>"
                 + "<button type='submit'>Grant bonus time</button>"
-                + "</form></div>"
+                + "</form>"
+                + "<form method='POST' action='/bonus/cancel' id='bonus-cancel-form' style='margin-top:8px;"
+                + (bonusActive ? "" : "display:none;") + "'>" + csrfField()
+                + "<button type='submit' class='danger'>Cancel bonus time</button>"
+                + "</form>"
+                + "</div>"
                 + "<div class='card'>"
                 + "<h1>Quick lock</h1>"
                 + "<form method='POST' action='/quicklock'>" + csrfField()
@@ -373,7 +446,8 @@ class AdminTemplates {
                 + "onsubmit=\"return confirm('Wipe all Screen Locker settings and start over? This cannot be undone.')\">"
                 + csrfField()
                 + "<button type='submit' class='danger'>Factory reset</button>"
-                + "</form></div>");
+                + "</form></div>"
+                + bonusScript + disconnectedScript);
     }
 
     private String scheduleSummary() {
@@ -454,6 +528,15 @@ class AdminTemplates {
     private String templateOptionsHtml() {
         StringBuilder sb = new StringBuilder();
         for (String template : store.getQuickLockTemplates()) {
+            String escaped = escapeHtml(template);
+            sb.append("<option value='").append(escaped).append("'>").append(escaped).append("</option>");
+        }
+        return sb.toString();
+    }
+
+    private String scheduleTemplateOptionsHtml() {
+        StringBuilder sb = new StringBuilder();
+        for (String template : store.getScheduleLockTemplates()) {
             String escaped = escapeHtml(template);
             sb.append("<option value='").append(escaped).append("'>").append(escaped).append("</option>");
         }

@@ -151,4 +151,39 @@ public class ScheduleCheckerTest {
         LocalDateTime now = LocalDateTime.of(2026, 11, 23, 15, 0);
         assertEquals(bonusUntil, ScheduleChecker.computeNextBoundaryMillis(context, now));
     }
+
+    // ---- computeNextScheduleBoundaryMillis ----
+
+    @Test
+    public void nextScheduleBoundary_ignoresAnActiveForcedLock_unlikeNextBoundary() {
+        // A quick/forced lock makes computeNextBoundaryMillis (used for
+        // alarm scheduling) return the forced lock's own end time — but
+        // computeNextScheduleBoundaryMillis (used to describe "what does
+        // the schedule alone say", independent of any quick lock in effect)
+        // must still return the schedule's real boundary. The forced-lock
+        // override check compares against the real wall clock (not the
+        // test's "now" parameter), so forcedLockUntil must be a genuine
+        // future instant for the override to engage.
+        store.setDaySchedule(MONDAY, true, 9 * 60, 17 * 60);
+        LocalDateTime insideWindow = LocalDateTime.of(2026, 11, 23, 12, 0);
+        long forcedUntil = System.currentTimeMillis() + 5 * 60_000L;
+        store.setForcedLock(true);
+        store.setForcedLockUntil(forcedUntil);
+
+        long scheduleBoundary = ScheduleChecker.computeNextScheduleBoundaryMillis(context, insideWindow);
+        assertEquals(toMillis(LocalDateTime.of(2026, 11, 23, 17, 0)), scheduleBoundary);
+        // Confirm this really does differ from computeNextBoundaryMillis
+        // while the forced lock is active — otherwise the two methods
+        // would be indistinguishable and this test wouldn't prove anything.
+        assertEquals(forcedUntil, ScheduleChecker.computeNextBoundaryMillis(context, insideWindow));
+    }
+
+    @Test
+    public void nextScheduleBoundary_noForcedLock_matchesNextBoundary() {
+        store.setDaySchedule(MONDAY, true, 9 * 60, 17 * 60);
+        store.setDaySchedule(THURSDAY, true, 9 * 60, 17 * 60);
+        LocalDateTime afterMondaysWindow = LocalDateTime.of(2026, 11, 23, 20, 0);
+        assertEquals(ScheduleChecker.computeNextBoundaryMillis(context, afterMondaysWindow),
+                ScheduleChecker.computeNextScheduleBoundaryMillis(context, afterMondaysWindow));
+    }
 }

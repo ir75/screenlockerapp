@@ -52,7 +52,6 @@ public class ScheduleChecker {
      * "now" so tests can exercise specific dates/times deterministically. */
     public static long computeNextBoundaryMillis(Context context, LocalDateTime now) {
         SettingsStore store = new SettingsStore(context);
-        ZoneId zone = ZoneId.systemDefault();
 
         // Timed overrides (bonus, timed quick-lock) each resolve at a known
         // instant — whichever is active and soonest wins over the regular
@@ -68,6 +67,26 @@ public class ScheduleChecker {
         }
         if (overrideUntil != null) {
             return overrideUntil;
+        }
+
+        return computeNextScheduleBoundaryMillis(context, now);
+    }
+
+    /**
+     * Same as {@link #computeNextBoundaryMillis(Context, LocalDateTime)}
+     * but ignoring any active forced/quick lock — only bonus time and the
+     * day schedule itself. Used to describe "what does the schedule alone
+     * say" independent of a quick lock currently in effect, so a quick
+     * lock's own end time doesn't masquerade as the schedule's real next
+     * boundary (OverlayService/ScheduleEnforcer's lock-screen messaging).
+     */
+    public static long computeNextScheduleBoundaryMillis(Context context, LocalDateTime now) {
+        SettingsStore store = new SettingsStore(context);
+        ZoneId zone = ZoneId.systemDefault();
+
+        long bonusUntil = store.getBonusUntil();
+        if (System.currentTimeMillis() < bonusUntil) {
+            return bonusUntil;
         }
 
         int dayIndex = dayIndexOf(now.getDayOfWeek());

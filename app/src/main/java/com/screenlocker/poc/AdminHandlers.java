@@ -274,6 +274,31 @@ class AdminHandlers {
         return AdminWebServer.redirect("/");
     }
 
+    /** Saves the message shown when the tablet locks itself by schedule
+     * (not a forced/quick lock) — mirrors handleQuickLock's one-off text,
+     * but schedule locks have no "trigger" action of their own to carry a
+     * fresh text value along, so this is its own explicit Save button. */
+    Response handleScheduleMessage(Map<String, String> params) {
+        String text = params.get("text");
+        if (text != null && !text.trim().isEmpty()) {
+            store.setScheduleLockText(text.trim());
+            Log.i(TAG, "Schedule lock message updated from web UI");
+        }
+        return AdminWebServer.redirect("/");
+    }
+
+    Response handleSaveScheduleTemplates(Map<String, String> params) {
+        String raw = params.getOrDefault("templates", "");
+        List<String> templateLines = new ArrayList<>();
+        for (String line : raw.split("\n")) {
+            String t = line.trim();
+            if (!t.isEmpty()) templateLines.add(t);
+        }
+        store.setScheduleLockTemplates(templateLines);
+        Log.i(TAG, "Schedule lock templates updated from web UI, count=" + templateLines.size());
+        return AdminWebServer.redirect("/");
+    }
+
     private static Integer parseAge(String raw) {
         if (raw == null || raw.trim().isEmpty()) return null;
         try {
@@ -436,6 +461,20 @@ class AdminHandlers {
         }
         ScheduleEnforcer.enforceNow(context);
         Log.i(TAG, "Bonus time granted: " + minutes + " minutes");
+        return AdminWebServer.redirect("/");
+    }
+
+    /** "Cancel bonus time" button next to the countdown — lets a parent take
+     * back bonus time granted by mistake instead of waiting it out. Does NOT
+     * release an active forced/quick lock (unlike granting bonus time) — the
+     * two actions aren't symmetric: granting bonus explicitly means "let them
+     * in right now", but canceling it should just restore whatever would be
+     * true without the bonus (schedule lock if currently outside the allowed
+     * window), not silently clear an unrelated quick lock. */
+    Response handleBonusCancel() {
+        store.setBonusUntil(0);
+        ScheduleEnforcer.enforceNow(context);
+        Log.i(TAG, "Bonus time canceled from web UI");
         return AdminWebServer.redirect("/");
     }
 

@@ -8,6 +8,7 @@ import android.os.Build;
 import android.util.Log;
 
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 
@@ -47,8 +48,10 @@ public class ScheduleEnforcer {
 
         if (scheduleLocked || forced) {
             String forcedMessage = forced ? store.getQuickLockText() : null;
-            String standardMessage = Localization.tr(context, R.string.lock_header)
-                    + "\n" + describeUnlockTime(context);
+            String standardMessage = forced
+                    ? describeForcedLockFollowUp(context, store, forcedLockUntil)
+                    : store.getScheduleLockText() + "\n" + describeUnlockTime(context,
+                            ScheduleChecker.computeNextScheduleBoundaryMillis(context, LocalDateTime.now()));
             Intent intent = new Intent(context, OverlayService.class);
             if (forcedMessage != null) intent.putExtra(OverlayService.EXTRA_FORCED_MESSAGE, forcedMessage);
             intent.putExtra(OverlayService.EXTRA_STANDARD_MESSAGE, standardMessage);
@@ -62,11 +65,36 @@ public class ScheduleEnforcer {
         scheduleNextAlarm(context);
     }
 
-    private static String describeUnlockTime(Context context) {
-        long nextBoundary = ScheduleChecker.computeNextBoundaryMillis(context);
-        String time = Instant.ofEpochMilli(nextBoundary).atZone(ZoneId.systemDefault())
+    private static String describeUnlockTime(Context context, long boundaryMillis) {
+        String time = Instant.ofEpochMilli(boundaryMillis).atZone(ZoneId.systemDefault())
                 .format(TIME_FMT);
         return Localization.tr(context, R.string.lock_back_at, time);
+    }
+
+    /**
+     * What (if anything) to say about the schedule while a quick/forced lock
+     * is showing. A quick lock's own countdown already covers "how much
+     * longer" — the schedule-text line underneath should only add real
+     * information: if the schedule will ALSO be locked the moment this
+     * quick lock ends, preview that (same "Screen is locked / Back at
+     * HH:MM" a plain schedule lock would show); if the tablet would
+     * actually be free once this quick lock ends, saying "back at X" about
+     * some unrelated future schedule boundary would just be misleading, so
+     * say nothing (OverlayService falls back to a generic "LOCKED" line).
+     */
+    static String describeForcedLockFollowUp(Context context, SettingsStore store, long forcedLockUntil) {
+        if (forcedLockUntil <= 0) {
+            // No known end (no schedule to resolve "until next scheduled
+            // unlock" against, LockController.lockNow) — nothing to preview.
+            return "";
+        }
+        LocalDateTime forcedEnd = Instant.ofEpochMilli(forcedLockUntil)
+                .atZone(ZoneId.systemDefault()).toLocalDateTime();
+        if (!ScheduleChecker.isLockedAt(context, forcedEnd)) {
+            return "";
+        }
+        long boundary = ScheduleChecker.computeNextScheduleBoundaryMillis(context, forcedEnd);
+        return store.getScheduleLockText() + "\n" + describeUnlockTime(context, boundary);
     }
 
     public static void scheduleNextAlarm(Context context) {
