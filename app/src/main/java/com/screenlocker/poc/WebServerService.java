@@ -24,6 +24,13 @@ public class WebServerService extends Service {
         return boundIp != null ? boundIp + ":" + PORT : null;
     }
 
+    /** The raw IP the web server is actually bound to right now (null if not
+     * running) — the authoritative address for anything that needs to agree
+     * with it exactly, like MdnsAdvertiser (P2 #17). */
+    public static String getBoundIp() {
+        return boundIp;
+    }
+
     /** Non-null only while mDNS (spec 3.11) is enabled and actively advertising. */
     public static String getBoundMdnsAddress() {
         String host = MdnsAdvertiser.getActiveHostname();
@@ -78,7 +85,7 @@ public class WebServerService extends Service {
             Log.i(TAG, "Web server started at http://" + ip + ":" + PORT);
             SettingsStore store = new SettingsStore(this);
             if (store.isMdnsEnabled()) {
-                MdnsAdvertiser.start(this, store.getMdnsHostname(), PORT);
+                MdnsAdvertiser.start(this, store.getMdnsHostname(), PORT, ip);
             }
         } catch (Exception e) {
             Log.e(TAG, "Failed to start web server", e);
@@ -118,7 +125,7 @@ public class WebServerService extends Service {
      */
     private void stopNeverStarted() {
         startForeground(AppIds.NOTIFICATION_WEB_SERVER, buildNotification(null));
-        stopForeground(true);
+        stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelf();
     }
 

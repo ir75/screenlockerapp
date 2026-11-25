@@ -26,25 +26,21 @@ public class MdnsAdvertiser {
     private static WifiManager.MulticastLock multicastLock;
     private static volatile String activeHostname;
 
-    public static synchronized void start(Context context, String hostname, int port) {
+    /** ip is the Wi-Fi IPv4 address the caller already resolved (P2 #17: used
+     * to come from a second, now-deprecated WifiManager lookup here — passing
+     * it in both avoids that and guarantees this matches the address the web
+     * server actually bound to, rather than a possibly-different snapshot of
+     * the connection taken moments apart). */
+    public static synchronized void start(Context context, String hostname, int port, String ip) {
         stop();
         String sanitized = sanitizeHostname(hostname);
         try {
-            WifiManager wifi = (WifiManager) context.getApplicationContext()
-                    .getSystemService(Context.WIFI_SERVICE);
-            int ipInt = wifi.getConnectionInfo().getIpAddress();
-            if (ipInt == 0) {
-                Log.w(TAG, "No Wi-Fi IP yet — not starting mDNS");
-                return;
-            }
-            byte[] bytes = {
-                    (byte) (ipInt & 0xff), (byte) (ipInt >> 8 & 0xff),
-                    (byte) (ipInt >> 16 & 0xff), (byte) (ipInt >> 24 & 0xff)
-            };
-            InetAddress addr = InetAddress.getByAddress(bytes);
+            InetAddress addr = InetAddress.getByName(ip);
 
             // mDNS multicast packets are dropped by the Wi-Fi radio's power-save
             // filtering unless something explicitly asks for them to pass through.
+            WifiManager wifi = (WifiManager) context.getApplicationContext()
+                    .getSystemService(Context.WIFI_SERVICE);
             multicastLock = wifi.createMulticastLock("screenlocker-mdns");
             multicastLock.setReferenceCounted(true);
             multicastLock.acquire();

@@ -134,9 +134,10 @@ public class OverlayService extends Service {
             removeOverlay();
         }
 
-        int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                : WindowManager.LayoutParams.TYPE_SYSTEM_ALERT;
+        // minSdk is 26 (Build.VERSION_CODES.O) so TYPE_APPLICATION_OVERLAY is
+        // always available — no need for the deprecated TYPE_SYSTEM_ALERT
+        // fallback a lower minSdk would have required (P2 #17).
+        int type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY;
 
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
@@ -202,7 +203,8 @@ public class OverlayService extends Service {
         gear.setText("⚙");
         gear.setTextColor(Color.WHITE);
         gear.setTextSize(26);
-        gear.setPadding(32, 32, 32, 32);
+        int gearPad = DisplayUtil.dp(this, 21);
+        gear.setPadding(gearPad, gearPad, gearPad, gearPad);
         FrameLayout.LayoutParams gearParams = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM | Gravity.END);
@@ -213,12 +215,13 @@ public class OverlayService extends Service {
         addressLabel.setText(addr != null ? WebServerService.formatAddresses() : "Web server: off");
         addressLabel.setTextColor(Color.LTGRAY);
         addressLabel.setTextSize(14);
-        addressLabel.setPadding(16, 16, 16, 16);
+        int addrPad = DisplayUtil.dp(this, 11);
+        addressLabel.setPadding(addrPad, addrPad, addrPad, addrPad);
         addressLabel.setVisibility(View.GONE);
         FrameLayout.LayoutParams addrParams = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM | Gravity.END);
-        addrParams.bottomMargin = 90;
+        addrParams.bottomMargin = DisplayUtil.dp(this, 60);
         root.addView(addressLabel, addrParams);
 
         gear.setOnClickListener(v -> {
@@ -284,7 +287,7 @@ public class OverlayService extends Service {
         input.setHint("type: " + String.join(" / ", confirmWords));
         input.setTextColor(Color.WHITE);
         input.setHintTextColor(Color.GRAY);
-        input.setWidth(600);
+        input.setWidth(DisplayUtil.dp(this, 400));
         content.addView(input);
 
         LinearLayout row = new LinearLayout(this);
@@ -333,7 +336,7 @@ public class OverlayService extends Service {
         EditText input = new EditText(this);
         input.setInputType(InputType.TYPE_CLASS_NUMBER);
         input.setTextColor(Color.WHITE);
-        input.setWidth(300);
+        input.setWidth(DisplayUtil.dp(this, 200));
         input.setGravity(Gravity.CENTER);
         content.addView(input);
 

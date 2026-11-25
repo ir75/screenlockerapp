@@ -45,7 +45,7 @@ public class AdminActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        int pad = 32;
+        int pad = DisplayUtil.dp(this, 21);
         root.setPadding(pad, pad, pad, pad);
 
         TextView title = new TextView(this);
@@ -53,8 +53,9 @@ public class AdminActivity extends Activity {
         title.setTextSize(22);
         root.addView(title);
 
+        int statusPad = DisplayUtil.dp(this, 11);
         statusText = new TextView(this);
-        statusText.setPadding(0, 16, 0, 16);
+        statusText.setPadding(0, statusPad, 0, statusPad);
         root.addView(statusText);
 
         root.addView(sectionLabel("Quick lock"));
@@ -223,7 +224,7 @@ public class AdminActivity extends Activity {
         close.setOnClickListener(v -> finish());
         LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        closeParams.topMargin = 32;
+        closeParams.topMargin = DisplayUtil.dp(this, 21);
         closeParams.gravity = Gravity.CENTER;
         root.addView(close, closeParams);
 
@@ -241,7 +242,7 @@ public class AdminActivity extends Activity {
         TextView tv = new TextView(this);
         tv.setText(text);
         tv.setTextSize(16);
-        tv.setPadding(0, 24, 0, 4);
+        tv.setPadding(0, DisplayUtil.dp(this, 16), 0, DisplayUtil.dp(this, 3));
         return tv;
     }
 

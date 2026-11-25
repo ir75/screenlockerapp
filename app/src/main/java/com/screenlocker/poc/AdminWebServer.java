@@ -628,8 +628,9 @@ public class AdminWebServer extends NanoHTTPD {
     private Response handleMdnsToggle(Map<String, String> params) {
         boolean enable = "1".equals(params.get("enabled"));
         store.setMdnsEnabled(enable);
-        if (enable) {
-            MdnsAdvertiser.start(context, store.getMdnsHostname(), WebServerService.PORT);
+        String boundIp = WebServerService.getBoundIp();
+        if (enable && boundIp != null) {
+            MdnsAdvertiser.start(context, store.getMdnsHostname(), WebServerService.PORT, boundIp);
         } else {
             MdnsAdvertiser.stop();
         }
@@ -640,8 +641,9 @@ public class AdminWebServer extends NanoHTTPD {
     private Response handleMdnsHostname(Map<String, String> params) {
         String sanitized = MdnsAdvertiser.sanitizeHostname(params.get("hostname"));
         store.setMdnsHostname(sanitized);
-        if (store.isMdnsEnabled()) {
-            MdnsAdvertiser.start(context, sanitized, WebServerService.PORT);
+        String boundIp = WebServerService.getBoundIp();
+        if (store.isMdnsEnabled() && boundIp != null) {
+            MdnsAdvertiser.start(context, sanitized, WebServerService.PORT, boundIp);
         }
         Log.i(TAG, "mDNS hostname set to " + sanitized);
         return redirect("/");
@@ -817,13 +819,26 @@ public class AdminWebServer extends NanoHTTPD {
     // ---- Helpers ----
 
     private Map<String, String> parseParams(IHTTPSession session) throws Exception {
-        Map<String, String> params = new HashMap<>(session.getParms());
+        Map<String, String> params = new HashMap<>();
+        collectParams(session, params);
         if (session.getMethod() == Method.POST) {
             Map<String, String> files = new HashMap<>();
             session.parseBody(files);
-            params.putAll(session.getParms());
+            collectParams(session, params);
         }
         return params;
+    }
+
+    /** getParms() (single-valued) is deprecated in favor of getParameters()
+     * (multi-valued) — none of this app's forms use repeated field names, so
+     * just take the first value of each (P2 #17). */
+    private void collectParams(IHTTPSession session, Map<String, String> out) {
+        for (Map.Entry<String, List<String>> entry : session.getParameters().entrySet()) {
+            List<String> values = entry.getValue();
+            if (!values.isEmpty()) {
+                out.put(entry.getKey(), values.get(0));
+            }
+        }
     }
 
     private String randomToken() {
