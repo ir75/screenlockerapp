@@ -93,7 +93,7 @@ public class AdminWebServer extends NanoHTTPD {
             if (requiresAuth && method == Method.POST) {
                 String csrf = params.get("csrf");
                 String expected = store.getCsrfToken();
-                if (expected == null || !expected.equals(csrf)) {
+                if (expected == null || !PasswordUtil.constantTimeEquals(expected, csrf)) {
                     return newFixedLengthResponse(Response.Status.FORBIDDEN, "text/plain",
                             "Invalid or expired form — reload the page and try again.");
                 }
@@ -308,15 +308,16 @@ public class AdminWebServer extends NanoHTTPD {
             return page(forgotPasswordHtml("Passwords do not match.", null));
         }
 
-        boolean viaSecret = store.getSecretRecoveryPassword() != null
-                && token.equals(store.getSecretRecoveryPassword());
+        boolean viaSecret = store.hasSecretRecoveryPassword()
+                && PasswordUtil.verify(token, store.getSecretRecoveryPasswordSalt(),
+                        store.getSecretRecoveryPasswordHash());
         boolean viaCode = false;
         if (!viaSecret) {
             synchronized (EMAIL_CODE_LOCK) {
                 String code = store.getEmailCode();
                 long expiry = store.getEmailCodeExpiry();
                 if (code != null && System.currentTimeMillis() < expiry) {
-                    if (token.equals(code)) {
+                    if (PasswordUtil.constantTimeEquals(token, code)) {
                         viaCode = true;
                     } else {
                         int attempts = store.getEmailCodeAttempts() + 1;
@@ -357,7 +358,7 @@ public class AdminWebServer extends NanoHTTPD {
     private boolean isAuthed(IHTTPSession session) {
         String cookie = session.getCookies().read(COOKIE_NAME);
         String token = store.getSessionToken();
-        if (cookie == null || token == null || !cookie.equals(token)) return false;
+        if (cookie == null || token == null || !PasswordUtil.constantTimeEquals(cookie, token)) return false;
         long lastActive = store.getSessionLastActive();
         return System.currentTimeMillis() - lastActive <= SESSION_IDLE_TIMEOUT_MS;
     }
@@ -698,7 +699,7 @@ public class AdminWebServer extends NanoHTTPD {
         boolean tokenOk = expectedToken != null
                 && System.currentTimeMillis() <= store.getUpdateTokenExpiry()
                 && providedToken != null
-                && constantTimeEquals(providedToken.trim(), expectedToken);
+                && PasswordUtil.constantTimeEquals(providedToken.trim(), expectedToken);
         if (!tokenOk) {
             Log.w(TAG, "Update upload rejected: missing, wrong, or expired token");
             return newFixedLengthResponse(Response.Status.FORBIDDEN, "text/plain",
@@ -798,17 +799,6 @@ public class AdminWebServer extends NanoHTTPD {
         StringBuilder sb = new StringBuilder();
         for (byte b : bytes) sb.append(String.format("%02x", b));
         return sb.toString();
-    }
-
-    /** Avoids leaking token-match info via response-time differences. */
-    private static boolean constantTimeEquals(String a, String b) {
-        if (a == null || b == null) return false;
-        byte[] x = a.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] y = b.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        if (x.length != y.length) return false;
-        int result = 0;
-        for (int i = 0; i < x.length; i++) result |= x[i] ^ y[i];
-        return result == 0;
     }
 
     private Response handleDisableAll(Map<String, String> params) {

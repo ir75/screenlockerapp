@@ -49,7 +49,8 @@ public class EmailSender {
     public static void sendInitialSecretRecoveryPassword(Context context) {
         SettingsStore store = new SettingsStore(context);
         String secret = PasswordUtil.randomPassword();
-        store.setSecretRecoveryPassword(secret);
+        String salt = PasswordUtil.randomSalt();
+        store.setSecretRecoveryPasswordHash(PasswordUtil.hash(secret, salt), salt);
         sendAsync(context, "Your secret recovery password",
                 "Save this somewhere safe. If you ever forget the web admin password and can't "
                         + "receive a 4-digit code by email, enter this on the login page's "

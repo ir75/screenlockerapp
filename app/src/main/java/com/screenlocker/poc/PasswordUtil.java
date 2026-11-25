@@ -47,7 +47,9 @@ public class PasswordUtil {
         return constantTimeEquals(actual, expectedHash);
     }
 
-    private static boolean constantTimeEquals(String a, String b) {
+    /** Package-visible (P2 #15) — AdminWebServer reuses this instead of its
+     * own copy for every secret/token comparison, not just password hashes. */
+    static boolean constantTimeEquals(String a, String b) {
         if (a == null || b == null || a.length() != b.length()) return false;
         int result = 0;
         for (int i = 0; i < a.length(); i++) {

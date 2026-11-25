@@ -45,7 +45,8 @@ public class SettingsStore {
     private static final String KEY_EMAIL_CODE_ATTEMPTS = "email_code_attempts";
     private static final String KEY_EMAIL_CODE_LAST_SENT = "email_code_last_sent";
 
-    private static final String KEY_SECRET_RECOVERY_PASSWORD = "secret_recovery_password";
+    private static final String KEY_SECRET_RECOVERY_PASSWORD_HASH = "secret_recovery_password_hash";
+    private static final String KEY_SECRET_RECOVERY_PASSWORD_SALT = "secret_recovery_password_salt";
 
     private static final String KEY_LOCK_BG_COLOR = "lock_bg_color";
     private static final String KEY_LOCK_TEXT_COLOR = "lock_text_color";
@@ -65,10 +66,48 @@ public class SettingsStore {
     private static final String KEY_MDNS_ENABLED = "mdns_enabled";
     private static final String KEY_MDNS_HOSTNAME = "mdns_hostname";
 
+    private final Context context;
     private final SharedPreferences prefs;
+    private volatile SharedPreferences secretPrefs;
 
     public SettingsStore(Context context) {
-        prefs = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        this.context = context.getApplicationContext();
+        prefs = this.context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    /** Lazy: most SettingsStore instances (schedule checks, lock enforcement,
+     * every unit test) never touch a secret, and constructing the encrypted
+     * store costs an AndroidKeyStore round-trip — not worth paying on every
+     * SettingsStore() call just in case. Also means pure-logic unit tests
+     * (ScheduleCheckerTest etc.) work fine under Robolectric, which has no
+     * real AndroidKeyStore to back MasterKey generation. */
+    private SharedPreferences secretPrefs() {
+        if (secretPrefs == null) {
+            synchronized (this) {
+                if (secretPrefs == null) {
+                    SecretStore secretStore = new SecretStore(context);
+                    migrateLegacySecretsIfNeeded(secretStore);
+                    secretPrefs = secretStore.prefs();
+                }
+            }
+        }
+        return secretPrefs;
+    }
+
+    /** One-time move of secrets that used to live in plain SharedPreferences
+     * (P2 #15) into the encrypted store, so an already-configured real
+     * device doesn't silently lose its Resend API key / pending emails /
+     * OTA token on upgrade. No-op once each key has been migrated. */
+    private void migrateLegacySecretsIfNeeded(SecretStore secretStore) {
+        secretStore.migrateStringFromLegacy(prefs, KEY_EMAIL_API_KEY);
+        secretStore.migrateStringFromLegacy(prefs, KEY_EMAIL_CODE);
+        secretStore.migrateLongFromLegacy(prefs, KEY_EMAIL_CODE_EXPIRY);
+        secretStore.migrateIntFromLegacy(prefs, KEY_EMAIL_CODE_ATTEMPTS);
+        secretStore.migrateLongFromLegacy(prefs, KEY_EMAIL_CODE_LAST_SENT);
+        secretStore.migrateStringFromLegacy(prefs, KEY_PENDING_EMAILS);
+        secretStore.migrateStringFromLegacy(prefs, KEY_UPDATE_TOKEN);
+        secretStore.migrateLongFromLegacy(prefs, KEY_UPDATE_TOKEN_EXPIRY);
+        secretStore.migrateLongFromLegacy(prefs, KEY_UPDATE_TOKEN_LAST_SENT);
     }
 
     public boolean isPasswordSet() {
@@ -259,14 +298,12 @@ public class SettingsStore {
     }
 
     public String getEmailApiKey() {
-        return prefs.getString(KEY_EMAIL_API_KEY, null);
+        return secretPrefs().getString(KEY_EMAIL_API_KEY, null);
     }
 
     public void setEmailCredentials(String email, String apiKey) {
-        prefs.edit()
-                .putString(KEY_RECOVERY_EMAIL, email)
-                .putString(KEY_EMAIL_API_KEY, apiKey)
-                .apply();
+        prefs.edit().putString(KEY_RECOVERY_EMAIL, email).apply();
+        secretPrefs().edit().putString(KEY_EMAIL_API_KEY, apiKey).apply();
     }
 
     public boolean isEmailConfigured() {
@@ -276,23 +313,23 @@ public class SettingsStore {
     // ---- 4-digit email recovery code (spec 4.1) ----
 
     public String getEmailCode() {
-        return prefs.getString(KEY_EMAIL_CODE, null);
+        return secretPrefs().getString(KEY_EMAIL_CODE, null);
     }
 
     public long getEmailCodeExpiry() {
-        return prefs.getLong(KEY_EMAIL_CODE_EXPIRY, 0);
+        return secretPrefs().getLong(KEY_EMAIL_CODE_EXPIRY, 0);
     }
 
     public int getEmailCodeAttempts() {
-        return prefs.getInt(KEY_EMAIL_CODE_ATTEMPTS, 0);
+        return secretPrefs().getInt(KEY_EMAIL_CODE_ATTEMPTS, 0);
     }
 
     public long getEmailCodeLastSent() {
-        return prefs.getLong(KEY_EMAIL_CODE_LAST_SENT, 0);
+        return secretPrefs().getLong(KEY_EMAIL_CODE_LAST_SENT, 0);
     }
 
     public void setEmailCode(String code, long expiryMillis) {
-        prefs.edit()
+        secretPrefs().edit()
                 .putString(KEY_EMAIL_CODE, code)
                 .putLong(KEY_EMAIL_CODE_EXPIRY, expiryMillis)
                 .putInt(KEY_EMAIL_CODE_ATTEMPTS, 0)
@@ -301,21 +338,35 @@ public class SettingsStore {
     }
 
     public void setEmailCodeAttempts(int n) {
-        prefs.edit().putInt(KEY_EMAIL_CODE_ATTEMPTS, n).apply();
+        secretPrefs().edit().putInt(KEY_EMAIL_CODE_ATTEMPTS, n).apply();
     }
 
     public void clearEmailCode() {
-        prefs.edit().remove(KEY_EMAIL_CODE).putLong(KEY_EMAIL_CODE_EXPIRY, 0).apply();
+        secretPrefs().edit().remove(KEY_EMAIL_CODE).putLong(KEY_EMAIL_CODE_EXPIRY, 0).apply();
     }
 
     // ---- Secret recovery password, offline-delivered via email (spec 4.2) ----
+    // Stored hashed exactly like the main admin password (P2 #15) — the only
+    // plaintext copy is the one emailed to the parent, never one sitting on
+    // the tablet itself.
 
-    public String getSecretRecoveryPassword() {
-        return prefs.getString(KEY_SECRET_RECOVERY_PASSWORD, null);
+    public boolean hasSecretRecoveryPassword() {
+        return prefs.contains(KEY_SECRET_RECOVERY_PASSWORD_HASH);
     }
 
-    public void setSecretRecoveryPassword(String password) {
-        prefs.edit().putString(KEY_SECRET_RECOVERY_PASSWORD, password).apply();
+    public String getSecretRecoveryPasswordHash() {
+        return prefs.getString(KEY_SECRET_RECOVERY_PASSWORD_HASH, null);
+    }
+
+    public String getSecretRecoveryPasswordSalt() {
+        return prefs.getString(KEY_SECRET_RECOVERY_PASSWORD_SALT, null);
+    }
+
+    public void setSecretRecoveryPasswordHash(String hash, String salt) {
+        prefs.edit()
+                .putString(KEY_SECRET_RECOVERY_PASSWORD_HASH, hash)
+                .putString(KEY_SECRET_RECOVERY_PASSWORD_SALT, salt)
+                .apply();
     }
 
     // ---- Lock screen appearance: text/colors/font (spec 3.4) ----
@@ -381,20 +432,21 @@ public class SettingsStore {
 
     public JSONArray getPendingEmails() {
         try {
-            return new JSONArray(prefs.getString(KEY_PENDING_EMAILS, "[]"));
+            return new JSONArray(secretPrefs().getString(KEY_PENDING_EMAILS, "[]"));
         } catch (JSONException e) {
             return new JSONArray();
         }
     }
 
     public void setPendingEmails(JSONArray emails) {
-        prefs.edit().putString(KEY_PENDING_EMAILS, emails.toString()).apply();
+        secretPrefs().edit().putString(KEY_PENDING_EMAILS, emails.toString()).apply();
     }
 
     // ---- Factory reset: wipe this app's own settings only (not Device Admin/overlay OS grants) ----
 
     public void factoryReset() {
         prefs.edit().clear().apply();
+        secretPrefs().edit().clear().apply();
     }
 
     // ---- First-run illustrated tour: shown once, skippable ----
@@ -420,19 +472,19 @@ public class SettingsStore {
     }
 
     public String getUpdateToken() {
-        return prefs.getString(KEY_UPDATE_TOKEN, null);
+        return secretPrefs().getString(KEY_UPDATE_TOKEN, null);
     }
 
     public long getUpdateTokenExpiry() {
-        return prefs.getLong(KEY_UPDATE_TOKEN_EXPIRY, 0);
+        return secretPrefs().getLong(KEY_UPDATE_TOKEN_EXPIRY, 0);
     }
 
     public long getUpdateTokenLastSent() {
-        return prefs.getLong(KEY_UPDATE_TOKEN_LAST_SENT, 0);
+        return secretPrefs().getLong(KEY_UPDATE_TOKEN_LAST_SENT, 0);
     }
 
     public void setUpdateToken(String token, long expiryMillis) {
-        prefs.edit()
+        secretPrefs().edit()
                 .putString(KEY_UPDATE_TOKEN, token)
                 .putLong(KEY_UPDATE_TOKEN_EXPIRY, expiryMillis)
                 .putLong(KEY_UPDATE_TOKEN_LAST_SENT, System.currentTimeMillis())
@@ -440,7 +492,7 @@ public class SettingsStore {
     }
 
     public void clearUpdateToken() {
-        prefs.edit().remove(KEY_UPDATE_TOKEN).remove(KEY_UPDATE_TOKEN_EXPIRY).apply();
+        secretPrefs().edit().remove(KEY_UPDATE_TOKEN).remove(KEY_UPDATE_TOKEN_EXPIRY).apply();
     }
 
     // ---- mDNS (spec 3.11): off by default, lets the web panel be reached as
