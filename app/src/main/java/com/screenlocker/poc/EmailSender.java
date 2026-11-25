@@ -161,6 +161,21 @@ public class EmailSender {
         return stillPending.length() == 0;
     }
 
+    /**
+     * Synchronous, one-off send for the dashboard's "Send test email" button
+     * (spec/review: verify the Resend API key and recovery email actually
+     * work before relying on them). Unlike sendAsync, a failure here is NOT
+     * queued for retry — this isn't a real notification, just a connectivity/
+     * credentials check, and the caller (AdminHandlers, on its own request
+     * thread) is fine blocking for the one network call's duration.
+     */
+    public static void sendTestEmailSync(String email, String apiKey) throws IOException, JSONException {
+        send(apiKey, email, "Test email",
+                "This is a test email from the Screen Locker web admin panel's \"Send test "
+                        + "email\" button. If you got this, your recovery email and Resend API "
+                        + "key are both working correctly.");
+    }
+
     private static void send(String apiKey, String toEmail, String subject, String body)
             throws IOException, JSONException {
         JSONObject payload = new JSONObject();

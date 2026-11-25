@@ -321,6 +321,34 @@ class AdminHandlers {
         return AdminWebServer.redirect("/");
     }
 
+    /**
+     * "Send test email" button on the dashboard's Recovery email card — tests
+     * whatever email/key are currently typed into the form, not necessarily
+     * what's already saved (the API key field is never pre-filled, same as
+     * the Save button next to it), so a parent can verify a new key works
+     * before committing to it. Blocks this request's own thread for the
+     * duration of one Resend API call (NanoHTTPD gives each connection its
+     * own thread, so this doesn't stall anyone else).
+     */
+    Response handleEmailTest(Map<String, String> params) {
+        String email = params.get("email");
+        String apiKey = params.get("app_password");
+        if (email == null || email.trim().isEmpty() || apiKey == null || apiKey.trim().isEmpty()) {
+            return AdminWebServer.page(AdminTemplates.emailTestResultHtml(false,
+                    "Enter both a recovery email and a Resend API key above first, then try again."));
+        }
+        try {
+            EmailSender.sendTestEmailSync(email.trim(), apiKey.trim());
+            Log.i(TAG, "Test email sent successfully");
+            return AdminWebServer.page(AdminTemplates.emailTestResultHtml(true,
+                    "Test email sent to " + email.trim() + " — check your inbox."));
+        } catch (Exception e) {
+            Log.w(TAG, "Test email failed", e);
+            return AdminWebServer.page(AdminTemplates.emailTestResultHtml(false,
+                    "Failed to send: " + e.getMessage()));
+        }
+    }
+
     Response handleQuickLockStop() {
         LockController.unlock(context);
         ScheduleEnforcer.enforceNow(context);

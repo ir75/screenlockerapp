@@ -155,6 +155,16 @@ class AdminTemplates {
                         + "device itself (Admin panel).</p></div>");
     }
 
+    /** Result of the dashboard's "Send test email" button. */
+    static String emailTestResultHtml(boolean success, String message) {
+        String cls = success ? "muted" : "error";
+        return layout("Screen Locker — Test email", "<div class='card'>"
+                + "<h1>Test email</h1>"
+                + "<p class='" + cls + "'>" + escapeHtml(message) + "</p>"
+                + "<p class='muted' style='margin-top:10px'><a href='/'>&larr; Back to dashboard</a></p>"
+                + "</div>");
+    }
+
     String dashboardHtml() {
         String quickLockText = escapeHtml(store.getQuickLockText());
         boolean disabled = store.isDisabledAll();
@@ -272,7 +282,8 @@ class AdminTemplates {
                 + emailSetupInstructionsHtml()
                 + "<label>Recovery email (where alerts go)</label><input type='text' name='email' placeholder='you@example.com'>"
                 + "<label>Resend API key</label><input type='password' name='app_password' placeholder='re_...'>"
-                + "<button type='submit'>Save</button>"
+                + "<button type='submit'>Save</button> "
+                + "<button type='submit' formaction='/email/test' style='background:#6b7280'>Send test email</button>"
                 + "</form></div>"
                 + "<div class='card'>"
                 + "<h1>Hand off to someone else</h1>"

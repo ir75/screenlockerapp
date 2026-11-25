@@ -150,6 +150,9 @@ public class AdminWebServer extends NanoHTTPD {
                 case "/email":
                     if (method == Method.POST) return handlers.handleEmail(params);
                     break;
+                case "/email/test":
+                    if (method == Method.POST) return handlers.handleEmailTest(params);
+                    break;
                 case "/factory-reset":
                     if (method == Method.POST) return handlers.handleFactoryReset();
                     break;
