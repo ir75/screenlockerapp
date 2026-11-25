@@ -363,6 +363,14 @@ public class MainActivity extends Activity {
     private void showConnectScreen() {
         ContextCompat.startForegroundService(this, new Intent(this, WebServerService.class));
 
+        // One-time setup code (P2 #20/2.6): without this, whoever is first to
+        // open the tablet's IP on the Wi-Fi network gets to set the admin
+        // password, not necessarily the parent holding the tablet.
+        if (store.getSetupCode() == null) {
+            store.setSetupCode(String.format(java.util.Locale.US, "%06d",
+                    new java.security.SecureRandom().nextInt(1_000_000)));
+        }
+
         LinearLayout root = column();
 
         ImageView icon = new ImageView(this);
@@ -385,6 +393,15 @@ public class MainActivity extends Activity {
         connectAddressText.setGravity(Gravity.CENTER);
         connectAddressText.setPadding(0, 16, 0, 16);
         root.addView(connectAddressText);
+
+        root.addView(muted("The page will ask for this one-time setup code:"));
+        TextView codeText = new TextView(this);
+        codeText.setText(store.getSetupCode());
+        codeText.setTextSize(28);
+        codeText.setTypeface(android.graphics.Typeface.MONOSPACE);
+        codeText.setGravity(Gravity.CENTER);
+        codeText.setPadding(0, 8, 0, 16);
+        root.addView(codeText);
 
         setContentView(scrollable(root));
         pollConnectScreen(connectAddressText);

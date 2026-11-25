@@ -22,6 +22,8 @@ For the full technical spec, every design decision, and the complete development
 - The tablet and whatever device you administer from (phone/laptop) on the **same Wi-Fi network**.
 - No Google Play Services or Play Store needed.
 
+> **Security note:** the web dashboard is plain HTTP, with no TLS/HTTPS — it's meant for a trusted home Wi-Fi network only. Don't port-forward it to the internet or expose it on a network you don't trust; anyone else on the same network segment could intercept the admin password or session.
+
 ## Installing on the tablet
 
 1. Download the latest release APK (see [Releases](https://github.com/ir75/screenlockerapp/releases)) to the tablet, e.g. by opening the link in the tablet's browser, then confirm the install prompt.
@@ -37,7 +39,7 @@ For the full technical spec, every design decision, and the complete development
 
    <img src="docs/images/02-connect-screen.png" width="500" alt="Connect screen">
 
-   Open that address from your phone or laptop (same Wi-Fi) to set the admin password and finish setup. The tablet switches itself over automatically the moment setup is done — no need to touch it again.
+   Open that address from your phone or laptop (same Wi-Fi) to set the admin password and finish setup — you'll be asked for the one-time setup code shown on that same tablet screen, so it's always the person holding the tablet who sets the password, not whoever else happens to be on the network first. The tablet switches itself over automatically the moment setup is done — no need to touch it again.
 
 From then on, everything — schedule, appearance, recovery email, and the optional features above — lives in that web dashboard, reachable from the home screen icon:
 

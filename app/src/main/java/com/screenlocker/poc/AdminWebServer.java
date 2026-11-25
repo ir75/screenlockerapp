@@ -191,6 +191,34 @@ public class AdminWebServer extends NanoHTTPD {
     // ---- Setup (first run) ----
 
     private Response handleSetup(Map<String, String> params) {
+        synchronized (LOGIN_LOCK) {
+            long now = System.currentTimeMillis();
+            long lockoutUntil = store.getLockoutUntil();
+            if (now < lockoutUntil) {
+                long remainingSec = (lockoutUntil - now) / 1000;
+                return page(setupPageHtml("Too many wrong setup codes. Try again in " + remainingSec + "s."));
+            }
+
+            String expectedCode = store.getSetupCode();
+            String enteredCode = params.get("setup_code");
+            boolean codeOk = expectedCode != null
+                    && PasswordUtil.constantTimeEquals(enteredCode == null ? "" : enteredCode.trim(), expectedCode);
+            if (!codeOk) {
+                int attempts = store.getFailedAttempts() + 1;
+                if (attempts >= MAX_ATTEMPTS_BEFORE_LOCKOUT) {
+                    int stage = store.getLockoutStage() + 1;
+                    long durationMs = (stage <= 3 ? 5 : 30) * 60 * 1000L;
+                    store.setLockout(now + durationMs, stage);
+                    store.setFailedAttempts(0);
+                    Log.w(TAG, "Setup-code LOCKOUT stage=" + stage + " duration=" + (durationMs / 60000) + "min");
+                    return page(setupPageHtml("Too many wrong setup codes. Locked for " + (durationMs / 60000) + " minutes."));
+                }
+                store.setFailedAttempts(attempts);
+                return page(setupPageHtml("Wrong setup code — check the tablet's own screen."));
+            }
+            store.resetLockout();
+        }
+
         String password = params.get("password");
         String confirm = params.get("confirm");
         if (password == null || password.length() < 4) {
@@ -201,6 +229,7 @@ public class AdminWebServer extends NanoHTTPD {
         }
         String salt = PasswordUtil.randomSalt();
         store.setPassword(PasswordUtil.hash(password, salt), salt);
+        store.setSetupCode(null);
         Log.i(TAG, "Password set during initial setup");
 
         String lang = params.get("lang");
@@ -906,6 +935,8 @@ public class AdminWebServer extends NanoHTTPD {
                 + "<p class='muted'>Set the password for this web admin panel.</p>"
                 + errHtml
                 + "<form method='POST' action='/setup'>"
+                + "<label>Setup code (shown on the tablet's own screen)</label>"
+                + "<input type='text' name='setup_code' inputmode='numeric' maxlength='6' required autofocus>"
                 + "<label>Password</label><input type='password' name='password' minlength='4' required>"
                 + "<label>Confirm password</label><input type='password' name='confirm' minlength='4' required>"
                 + "<label>Lock screen language</label>"

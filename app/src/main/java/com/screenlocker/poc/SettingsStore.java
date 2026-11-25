@@ -17,6 +17,7 @@ public class SettingsStore {
 
     private static final String KEY_PASSWORD_HASH = "password_hash";
     private static final String KEY_PASSWORD_SALT = "password_salt";
+    private static final String KEY_SETUP_CODE = "setup_code";
     private static final String KEY_FAILED_ATTEMPTS = "failed_attempts";
     private static final String KEY_LOCKOUT_UNTIL = "lockout_until";
     private static final String KEY_LOCKOUT_STAGE = "lockout_stage";
@@ -112,6 +113,22 @@ public class SettingsStore {
 
     public boolean isPasswordSet() {
         return prefs.contains(KEY_PASSWORD_HASH);
+    }
+
+    /**
+     * One-time code (P2 #20/2.6) shown on the tablet's own screen during
+     * first-time setup and required on the /setup form — otherwise whoever
+     * is first to open the tablet's IP on the Wi-Fi network (not necessarily
+     * the parent) gets to set the admin password. Generated once per setup
+     * cycle; a fresh factoryReset() clears it along with everything else, so
+     * the next setup gets its own new code.
+     */
+    public String getSetupCode() {
+        return prefs.getString(KEY_SETUP_CODE, null);
+    }
+
+    public void setSetupCode(String code) {
+        prefs.edit().putString(KEY_SETUP_CODE, code).apply();
     }
 
     public void setPassword(String hash, String salt) {
