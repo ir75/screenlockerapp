@@ -6,7 +6,16 @@
     <string name="lock_back_at">Back at %1$s</string>
     <string name="lock_default_message">LOCKED\nCome back later</string>
     <string name="confirm_are_you_sure">Are you sure?</string>
-    <string name="confirm_hint">type: yes / да / sim</string>
+    <!-- Deliberately not overridden per-locale (spec 4.3): any of these words
+         is accepted regardless of the chosen lock-screen language, so the
+         hint always lists all of them. OverlayService validates input
+         against this same array (P2 #14) instead of a separate hardcoded
+         list, so adding/removing an accepted word only needs changing here. -->
+    <string-array name="confirm_words">
+        <item>yes</item>
+        <item>да</item>
+        <item>sim</item>
+    </string-array>
     <string name="back_button">← Back</string>
     <string name="ok_button">OK</string>
     <string name="choose_action">Choose an action</string>

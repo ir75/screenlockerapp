@@ -252,8 +252,9 @@ public class AdminWebServer extends NanoHTTPD {
                 store.setFailedAttempts(0);
                 Log.w(TAG, "LOCKOUT stage=" + stage + " duration=" + (durationMs / 60000) + "min");
                 EmailSender.sendAsync(context, "Suspicious login attempts on the web admin panel",
-                        "5 wrong password attempts in a row were just made on the Screen Locker web "
-                                + "admin panel. Login is now locked for " + (durationMs / 60000) + " minutes.\n\n"
+                        MAX_ATTEMPTS_BEFORE_LOCKOUT + " wrong password attempts in a row were just made on the "
+                                + "Screen Locker web admin panel. Login is now locked for "
+                                + (durationMs / 60000) + " minutes.\n\n"
                                 + "If this wasn't you, someone on your home network may be trying to "
                                 + "guess the password.",
                         (success, error) -> Log.i(TAG, "Lockout email: "
@@ -284,12 +285,15 @@ public class AdminWebServer extends NanoHTTPD {
         }
         String code = String.format("%04d", new SecureRandom().nextInt(10000));
         store.setEmailCode(code, System.currentTimeMillis() + EMAIL_CODE_TTL_MS);
+        long ttlMinutes = EMAIL_CODE_TTL_MS / 60_000L;
         EmailSender.sendAsync(context, "Your recovery code",
                 "Your 4-digit code to reset the web admin password is:\n\n" + code
-                        + "\n\nIt expires in 15 minutes and allows 5 attempts.",
+                        + "\n\nIt expires in " + ttlMinutes + " minutes and allows "
+                        + MAX_EMAIL_CODE_ATTEMPTS + " attempts.",
                 (success, error) -> Log.i(TAG, "Recovery code email: "
                         + (success ? "sent" : "failed (" + error + ")")));
-        return page(forgotPasswordHtml(null, "Code sent — check your email. It expires in 15 minutes."));
+        return page(forgotPasswordHtml(null,
+                "Code sent — check your email. It expires in " + ttlMinutes + " minutes."));
     }
 
     private Response handleForgotPasswordReset(Map<String, String> params) {
@@ -390,7 +394,7 @@ public class AdminWebServer extends NanoHTTPD {
         if (raw == null || raw.trim().isEmpty()) return null;
         try {
             int age = Integer.parseInt(raw.trim());
-            return Math.max(3, Math.min(age, 17));
+            return Math.max(MathDifficulty.MIN_AGE, Math.min(age, MathDifficulty.MAX_AGE));
         } catch (NumberFormatException e) {
             return null;
         }
@@ -657,18 +661,21 @@ public class AdminWebServer extends NanoHTTPD {
         // The upload command always uses the raw IP, not the mDNS name — curl
         // on the sender's machine shouldn't depend on local-network mDNS
         // resolution actually being set up there too.
+        String placeholderAddr = "<tablet-ip>:" + WebServerService.PORT;
         String curlLine = addr != null
                 ? "curl -T your-build.apk -H \"X-Update-Token: " + token + "\" -b cookies.txt http://" + addr + "/update"
-                : "curl -T your-build.apk -H \"X-Update-Token: " + token + "\" -b cookies.txt http://<tablet-ip>:8080/update";
+                : "curl -T your-build.apk -H \"X-Update-Token: " + token + "\" -b cookies.txt http://" + placeholderAddr + "/update";
         String mdnsNote = mdnsAddr != null
                 ? "\n(Browser-only shortcut: the dashboard is also reachable at http://" + mdnsAddr
                         + " — the curl command above still uses the IP directly, for reliability.)\n"
                 : "";
+        long tokenTtlMinutes = UPDATE_TOKEN_TTL_MS / 60_000L;
         EmailSender.sendAsync(context, "Your one-time app-update token",
                 "Your one-time token to push a new app build to the tablet is:\n\n" + token
-                        + "\n\nIt expires in 10 minutes and works once. Steps to push and install a build:\n\n"
+                        + "\n\nIt expires in " + tokenTtlMinutes + " minutes and works once. "
+                        + "Steps to push and install a build:\n\n"
                         + "1. Make sure cookies.txt holds a logged-in session (curl -c cookies.txt -X POST "
-                        + "http://" + (addr != null ? addr : "<tablet-ip>:8080") + "/login --data-urlencode \"password=...\").\n"
+                        + "http://" + (addr != null ? addr : placeholderAddr) + "/login --data-urlencode \"password=...\").\n"
                         + "2. Upload the build:\n   " + curlLine + "\n"
                         + "3. Check the SHA-256 printed back matches your local build.\n"
                         + "4. On the dashboard, click \"Install staged build now\" — then confirm the one "
@@ -903,7 +910,8 @@ public class AdminWebServer extends NanoHTTPD {
                 + "<option value='pt'>Portuguese</option>"
                 + "</select>"
                 + "<label>Child's age</label>"
-                + "<input type='number' name='child_age' min='3' max='17' value='8'>"
+                + "<input type='number' name='child_age' min='" + MathDifficulty.MIN_AGE + "' max='"
+                + MathDifficulty.MAX_AGE + "' value='" + MathDifficulty.DEFAULT_AGE + "'>"
                 + "<p class='muted'>Sets the difficulty of the multiplication challenge used for "
                 + "on-device recovery/admin access (spec 4.3).</p>"
                 + "<hr style='margin:16px 0;border:none;border-top:1px solid #eee'>"
@@ -1078,7 +1086,8 @@ public class AdminWebServer extends NanoHTTPD {
                 + "<h1>Recovery math difficulty</h1>"
                 + "<form method='POST' action='/child-age'>" + csrfField()
                 + "<label>Child's age</label>"
-                + "<input type='number' name='child_age' min='3' max='17' value='" + store.getChildAge() + "'>"
+                + "<input type='number' name='child_age' min='" + MathDifficulty.MIN_AGE + "' max='"
+                + MathDifficulty.MAX_AGE + "' value='" + store.getChildAge() + "'>"
                 + "<button type='submit'>Save</button>"
                 + "</form></div>"
                 + "<div class='card'>"

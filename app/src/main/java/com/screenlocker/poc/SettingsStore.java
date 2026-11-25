@@ -370,7 +370,7 @@ public class SettingsStore {
     // ---- Child's age, drives math-challenge difficulty (spec 4.3) ----
 
     public int getChildAge() {
-        return prefs.getInt(KEY_CHILD_AGE, 8);
+        return prefs.getInt(KEY_CHILD_AGE, MathDifficulty.DEFAULT_AGE);
     }
 
     public void setChildAge(int age) {

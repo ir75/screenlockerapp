@@ -278,8 +278,10 @@ public class OverlayService extends Service {
 
         content.addView(textView(Localization.tr(this, R.string.confirm_are_you_sure), Color.WHITE, 26));
 
+        String[] confirmWords = Localization.localizedContext(this).getResources()
+                .getStringArray(R.array.confirm_words);
         EditText input = new EditText(this);
-        input.setHint(Localization.tr(this, R.string.confirm_hint));
+        input.setHint("type: " + String.join(" / ", confirmWords));
         input.setTextColor(Color.WHITE);
         input.setHintTextColor(Color.GRAY);
         input.setWidth(600);
@@ -294,7 +296,14 @@ public class OverlayService extends Service {
         ok.setText(Localization.tr(this, R.string.ok_button));
         ok.setOnClickListener(v -> {
             String text = input.getText().toString().trim().toLowerCase();
-            if (text.equals("yes") || text.equals("да") || text.equals("sim")) {
+            boolean matches = false;
+            for (String word : confirmWords) {
+                if (text.equals(word)) {
+                    matches = true;
+                    break;
+                }
+            }
+            if (matches) {
                 showMathChallenge();
             } else {
                 // Wrong text: just closes, no penalty (spec 4.3).
