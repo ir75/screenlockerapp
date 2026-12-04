@@ -43,6 +43,33 @@ public class ScheduleChecker {
         return !withinAllowedWindow;
     }
 
+    public static boolean isLockedByScheduleAloneNow(Context context) {
+        return isLockedByScheduleAlone(context, LocalDateTime.now());
+    }
+
+    /**
+     * Whether the day schedule BY ITSELF — ignoring disable-all, bonus time,
+     * and any forced/quick lock — would lock the tablet right now. Used by
+     * the dashboard to detect when the real current state has been
+     * overridden away from that (bonus/disable-all/unlockOverridingSchedule
+     * unlocking it, or a quick lock locking it, while the schedule alone
+     * would say the opposite) so it can show a "locked/unlocked outside
+     * schedule" badge — a parent glancing at the dashboard should always be
+     * able to tell when something other than the plain schedule is in
+     * effect, not just infer it from the overall locked/unlocked line.
+     */
+    public static boolean isLockedByScheduleAlone(Context context, LocalDateTime now) {
+        SettingsStore store = new SettingsStore(context);
+        int dayIndex = dayIndexOf(now.getDayOfWeek());
+        if (!store.isDayRestricted(dayIndex)) return false;
+
+        int nowMinutes = now.getHour() * 60 + now.getMinute();
+        int start = store.getDayStartMinutes(dayIndex);
+        int end = store.getDayEndMinutes(dayIndex);
+        boolean withinAllowedWindow = nowMinutes >= start && nowMinutes < end;
+        return !withinAllowedWindow;
+    }
+
     /** Next moment the locked/unlocked state could change — for scheduling the next alarm. */
     public static long computeNextBoundaryMillis(Context context) {
         return computeNextBoundaryMillis(context, LocalDateTime.now());

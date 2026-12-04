@@ -179,8 +179,22 @@ public class SettingsStore {
                 .apply();
     }
 
+    /** First entry of the current lock language's "standard" template array
+     * — used as the default for quick-lock/schedule-lock text and as the
+     * seed for their template lists, so a parent who hasn't touched any of
+     * this yet sees it in the language they already picked, not a fixed
+     * English default (AdminHandlers.handleLanguage swaps these again on a
+     * later language change, matched by array position). */
+    private String standardTemplate(int arrayResId, int index) {
+        return Localization.localizedContext(context).getResources().getStringArray(arrayResId)[index];
+    }
+
+    private String joinedStandardTemplates(int arrayResId) {
+        return String.join("\n", Localization.localizedContext(context).getResources().getStringArray(arrayResId));
+    }
+
     public String getQuickLockText() {
-        return prefs.getString(KEY_QUICK_LOCK_TEXT, "Time to sleep");
+        return prefs.getString(KEY_QUICK_LOCK_TEXT, standardTemplate(R.array.quick_lock_standard_templates, 0));
     }
 
     public void setQuickLockText(String text) {
@@ -191,13 +205,10 @@ public class SettingsStore {
      * Message shown on the lock screen for a plain schedule-based lock (not
      * a forced/quick lock, which uses getQuickLockText() instead) — a
      * parent-editable counterpart to the old hardcoded, per-language
-     * R.string.lock_header ("LOCKED"/"ЗАБЛОКИРОВАНО"/"BLOQUEADO"). Same
-     * English-regardless-of-lock-language default as quick lock text — a
-     * parent who wants it in another language just types it in, exactly
-     * like the quick lock message.
+     * R.string.lock_header ("LOCKED"/"ЗАБЛОКИРОВАНО"/"BLOQUEADO").
      */
     public String getScheduleLockText() {
-        return prefs.getString(KEY_SCHEDULE_LOCK_TEXT, "Screen is locked");
+        return prefs.getString(KEY_SCHEDULE_LOCK_TEXT, standardTemplate(R.array.schedule_lock_standard_templates, 0));
     }
 
     public void setScheduleLockText(String text) {
@@ -431,7 +442,7 @@ public class SettingsStore {
     // ---- Saved quick-lock templates (spec 3.3), separate from the one-off text ----
 
     public List<String> getQuickLockTemplates() {
-        String raw = prefs.getString(KEY_QUICK_LOCK_TEMPLATES, "Time to sleep\nHomework time");
+        String raw = prefs.getString(KEY_QUICK_LOCK_TEMPLATES, joinedStandardTemplates(R.array.quick_lock_standard_templates));
         List<String> list = new ArrayList<>();
         for (String line : raw.split("\n")) {
             String t = line.trim();
@@ -447,7 +458,7 @@ public class SettingsStore {
     // ---- Saved schedule-lock message templates, mirrors quick-lock templates above ----
 
     public List<String> getScheduleLockTemplates() {
-        String raw = prefs.getString(KEY_SCHEDULE_LOCK_TEMPLATES, "Screen is locked\nCome back later");
+        String raw = prefs.getString(KEY_SCHEDULE_LOCK_TEMPLATES, joinedStandardTemplates(R.array.schedule_lock_standard_templates));
         List<String> list = new ArrayList<>();
         for (String line : raw.split("\n")) {
             String t = line.trim();

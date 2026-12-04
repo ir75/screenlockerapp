@@ -14,7 +14,17 @@ import java.util.Locale;
 public class Localization {
 
     public static Context localizedContext(Context base) {
-        String lang = new SettingsStore(base).getLockLanguage();
+        return contextForLanguage(base, new SettingsStore(base).getLockLanguage());
+    }
+
+    /**
+     * Same idea as {@link #localizedContext(Context)}, but for an explicit
+     * language code rather than whatever is currently stored — used to read
+     * a *specific* language's resources (e.g. the old and new language's
+     * "standard" quick-lock/schedule-lock templates during a language
+     * change) independent of the current setting.
+     */
+    public static Context contextForLanguage(Context base, String lang) {
         Locale locale = new Locale(lang);
         Configuration config = new Configuration(base.getResources().getConfiguration());
         config.setLocale(locale);

@@ -2,6 +2,7 @@ package com.screenlocker.poc;
 
 import android.content.Context;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -10,16 +11,15 @@ import java.util.Map;
  * request handling, and string-built HTML). Pure string builders — no
  * NanoHTTPD types here; AdminWebServer/AdminHandlers wrap the returned HTML
  * into a Response via their own page()/redirect() helpers.
+ *
+ * Localized via the same lock-screen language setting used for the tablet's
+ * own lock screen (store.getLockLanguage(), through Localization.tr()) —
+ * every instance method below needs `context` for that, which is why none
+ * of them are static anymore (they were, before localization).
  */
 class AdminTemplates {
-    static final String[] DAY_NAMES =
-            {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
-
     private static final String[] FONT_VALUES = {"default", "sans", "serif", "monospace"};
-    private static final String[] FONT_LABELS = {"Default", "Sans", "Serif", "Monospace"};
-
     private static final String[] LANG_VALUES = {"ru", "en", "pt"};
-    private static final String[] LANG_LABELS = {"Russian", "English", "Portuguese"};
 
     private final Context context;
     private final SettingsStore store;
@@ -29,9 +29,19 @@ class AdminTemplates {
         this.store = store;
     }
 
-    // ---- HTML (plain, no JS framework, English only per spec 3.6) ----
+    private String tr(int resId, Object... args) {
+        return Localization.tr(context, resId, args);
+    }
 
-    private static String layout(String title, String body) {
+    /** Localized day name, Sunday=0..Saturday=6 — also used by AdminHandlers
+     * for schedule-validation error messages (see handleScheduleSave). */
+    String dayName(int index) {
+        return Localization.localizedContext(context).getResources().getStringArray(R.array.day_names)[index];
+    }
+
+    // ---- HTML (plain, no JS framework) ----
+
+    private String layout(String title, String body) {
         return "<!doctype html><html><head><meta charset='utf-8'>"
                 + "<meta name='viewport' content='width=device-width, initial-scale=1'>"
                 + "<title>" + title + "</title>"
@@ -53,35 +63,33 @@ class AdminTemplates {
                 + "</style></head><body>" + body + "</body></html>";
     }
 
-    static String setupPageHtml(String error) {
+    String setupPageHtml(String error) {
         String errHtml = error != null ? "<div class='error'>" + error + "</div>" : "";
-        return layout("Screen Locker — Setup", "<div class='card'>"
-                + "<h1>First-time setup</h1>"
-                + "<p class='muted'>Set the password for this web admin panel.</p>"
+        return layout(tr(R.string.web_title_setup), "<div class='card'>"
+                + "<h1>" + tr(R.string.web_setup_heading) + "</h1>"
+                + "<p class='muted'>" + tr(R.string.web_setup_subtitle) + "</p>"
                 + errHtml
                 + "<form method='POST' action='/setup'>"
-                + "<label>Setup code (shown on the tablet's own screen)</label>"
+                + "<label>" + tr(R.string.web_setup_code_label) + "</label>"
                 + "<input type='text' name='setup_code' inputmode='numeric' maxlength='6' required autofocus>"
-                + "<label>Password</label><input type='password' name='password' minlength='4' required>"
-                + "<label>Confirm password</label><input type='password' name='confirm' minlength='4' required>"
-                + "<label>Lock screen language</label>"
-                + "<select name='lang'>"
-                + "<option value='ru' selected='selected'>Russian</option>"
-                + "<option value='en'>English</option>"
-                + "<option value='pt'>Portuguese</option>"
-                + "</select>"
-                + "<label>Child's age</label>"
+                + "<input type='text' name='username' autocomplete='username' value='admin' style='display:none'>"
+                + "<label>" + tr(R.string.web_password_label) + "</label>"
+                + "<input type='password' name='password' minlength='4' autocomplete='new-password' required>"
+                + "<label>" + tr(R.string.web_confirm_password_label) + "</label>"
+                + "<input type='password' name='confirm' minlength='4' autocomplete='new-password' required>"
+                + "<label>" + tr(R.string.web_lock_language_label) + "</label>"
+                + "<select name='lang'>" + languageOptionsHtml(store.getLockLanguage()) + "</select>"
+                + "<label>" + tr(R.string.web_child_age_label) + "</label>"
                 + "<input type='number' name='child_age' min='" + MathDifficulty.MIN_AGE + "' max='"
                 + MathDifficulty.MAX_AGE + "' value='" + MathDifficulty.DEFAULT_AGE + "'>"
-                + "<p class='muted'>Sets the difficulty of the multiplication challenge used for "
-                + "on-device recovery/admin access (spec 4.3).</p>"
+                + "<p class='muted'>" + tr(R.string.web_child_age_hint) + "</p>"
                 + "<hr style='margin:16px 0;border:none;border-top:1px solid #eee'>"
-                + "<p class='muted'>Optional but recommended — lets you recover a forgotten password "
-                + "and get alerted about lockouts.</p>"
+                + "<p class='muted'>" + tr(R.string.web_recovery_optional_hint) + "</p>"
                 + emailSetupInstructionsHtml()
-                + "<label>Recovery email (where alerts go)</label><input type='text' name='email' placeholder='you@example.com'>"
-                + "<label>Resend API key</label><input type='password' name='app_password' placeholder='re_...'>"
-                + "<button type='submit'>Finish setup</button>"
+                + "<label>" + tr(R.string.web_recovery_email_label) + "</label><input type='text' name='email' placeholder='you@example.com'>"
+                + "<label>" + tr(R.string.web_resend_key_label) + "</label>"
+                + "<input type='password' name='app_password' placeholder='re_...' autocomplete='off'>"
+                + "<button type='submit'>" + tr(R.string.web_finish_setup_button) + "</button>"
                 + "</form></div>");
     }
 
@@ -90,62 +98,58 @@ class AdminTemplates {
      * when created with the right scope. Shared by the first-run setup page
      * and the dashboard's "Recovery email" card.
      */
-    private static String emailSetupInstructionsHtml() {
+    private String emailSetupInstructionsHtml() {
         return "<details style='margin:10px 0 14px'>"
-                + "<summary class='muted' style='cursor:pointer'>How do I set this up? (and is it safe?)</summary>"
+                + "<summary class='muted' style='cursor:pointer'>" + tr(R.string.web_email_howto_summary) + "</summary>"
                 + "<div style='margin-top:10px;font-size:13px;color:#444;line-height:1.5'>"
                 + "<ol style='padding-left:18px;margin:8px 0'>"
-                + "<li>Sign up at <a href='https://resend.com' target='_blank'>resend.com</a> "
-                + "with the email address above — free, no credit card.</li>"
-                + "<li>Go to <strong>API Keys</strong> → Create API Key. For <em>Permission</em>, "
-                + "pick <strong>\"Sending access\"</strong> (not \"Full access\") — this is what makes the "
-                + "key genuinely send-only.</li>"
-                + "<li>Paste the key (starts with <code>re_</code>) below.</li>"
+                + "<li>" + tr(R.string.web_email_howto_step1, "<a href='https://resend.com' target='_blank'>resend.com</a>") + "</li>"
+                + "<li>" + tr(R.string.web_email_howto_step2, "<strong>API Keys</strong>", "<em>Permission</em>",
+                        "<strong>\"Sending access\"</strong>", "\"Full access\"") + "</li>"
+                + "<li>" + tr(R.string.web_email_howto_step3, "<code>re_</code>") + "</li>"
                 + "</ol>"
-                + "<p>No domain or DNS setup needed — mail goes out from Resend's shared test sender, "
-                + "which can only deliver to the address you signed up with. Since this app always "
-                + "emails you and only you, that restriction doesn't cost anything here.</p>"
-                + "<p><strong>Why this is actually send-only:</strong> unlike a Gmail app password "
-                + "(which authenticates at the protocol level and could also read mail via IMAP), "
-                + "a Resend key scoped to \"Sending access\" has nothing to read — there's no mailbox "
-                + "behind it, only an outbound API. If it leaks, the worst case is someone sending email "
-                + "as this app; they still cannot read anything.</p>"
-                + "<p>Revoke the key any time from Resend's dashboard — this app just stops being able "
-                + "to send until you set a new one (it queues and retries, nothing breaks).</p>"
+                + "<p>" + tr(R.string.web_email_howto_p1) + "</p>"
+                + "<p>" + tr(R.string.web_email_howto_p2, "<strong>" + tr(R.string.web_email_howto_p2_strong) + "</strong>") + "</p>"
+                + "<p>" + tr(R.string.web_email_howto_p3) + "</p>"
                 + "</div></details>";
     }
 
-    static String forgotPasswordHtml(String error, String notice) {
+    String forgotPasswordHtml(String error, String notice) {
         String errHtml = error != null ? "<div class='error'>" + error + "</div>" : "";
         String noticeHtml = notice != null ? "<p class='muted'>" + notice + "</p>" : "";
-        return layout("Screen Locker — Forgot password", "<div class='card'>"
-                + "<h1>Forgot password</h1>"
+        return layout(tr(R.string.web_title_forgot_password), "<div class='card'>"
+                + "<h1>" + tr(R.string.web_forgot_password_heading) + "</h1>"
                 + errHtml + noticeHtml
                 + "<form method='POST' action='/forgot-password/request-code'>"
-                + "<button type='submit'>Email me a 4-digit code</button>"
+                + "<button type='submit'>" + tr(R.string.web_email_code_button) + "</button>"
                 + "</form>"
                 + "<hr style='margin:16px 0;border:none;border-top:1px solid #eee'>"
                 + "<form method='POST' action='/forgot-password/reset'>"
-                + "<label>4-digit code, or your secret recovery password</label>"
+                + "<input type='text' name='username' autocomplete='username' value='admin' style='display:none'>"
+                + "<label>" + tr(R.string.web_token_or_secret_label) + "</label>"
                 + "<input type='text' name='token' required>"
-                + "<label>New password</label><input type='password' name='new_password' minlength='4' required>"
-                + "<label>Confirm new password</label><input type='password' name='confirm' minlength='4' required>"
-                + "<button type='submit'>Reset password</button>"
+                + "<label>" + tr(R.string.web_new_password_label) + "</label>"
+                + "<input type='password' name='new_password' minlength='4' autocomplete='new-password' required>"
+                + "<label>" + tr(R.string.web_confirm_new_password_label) + "</label>"
+                + "<input type='password' name='confirm' minlength='4' autocomplete='new-password' required>"
+                + "<button type='submit'>" + tr(R.string.web_reset_password_button) + "</button>"
                 + "</form>"
-                + "<p class='muted' style='margin-top:10px'><a href='/login'>&larr; Back to login</a></p>"
+                + "<p class='muted' style='margin-top:10px'><a href='/login'>" + tr(R.string.web_back_to_login) + "</a></p>"
                 + "</div>");
     }
 
-    static String loginPageHtml(String error) {
+    String loginPageHtml(String error) {
         String errHtml = error != null ? "<div class='error'>" + error + "</div>" : "";
-        return layout("Screen Locker — Login", "<div class='card'>"
+        return layout(tr(R.string.web_title_login), "<div class='card'>"
                 + "<h1>Screen Locker</h1>"
                 + errHtml
                 + "<form method='POST' action='/login'>"
-                + "<label>Password</label><input type='password' name='password' autofocus required>"
-                + "<button type='submit'>Log in</button>"
+                + "<input type='text' name='username' autocomplete='username' value='admin' style='display:none'>"
+                + "<label>" + tr(R.string.web_password_label) + "</label>"
+                + "<input type='password' name='password' autocomplete='current-password' autofocus required>"
+                + "<button type='submit'>" + tr(R.string.web_login_button) + "</button>"
                 + "</form>"
-                + "<p class='muted' style='margin-top:10px'><a href='/forgot-password'>Forgot password?</a></p>"
+                + "<p class='muted' style='margin-top:10px'><a href='/forgot-password'>" + tr(R.string.web_forgot_password_link) + "</a></p>"
                 + "</div>");
     }
 
@@ -153,22 +157,21 @@ class AdminTemplates {
      * Shown after /disable-webserver (spec 3.9) turns the panel off — no
      * dynamic content, so this can stay a plain static page.
      */
-    static String webServerDisabledHtml() {
-        return layout("Screen Locker — Web server disabled",
-                "<div class='card'><h1>Web server disabled</h1>"
-                        + "<p class='muted'>This web admin panel is now off. Re-enable it from the "
-                        + "device itself (Admin panel).</p></div>");
+    String webServerDisabledHtml() {
+        return layout(tr(R.string.web_title_web_disabled),
+                "<div class='card'><h1>" + tr(R.string.web_server_disabled_heading) + "</h1>"
+                        + "<p class='muted'>" + tr(R.string.web_server_disabled_body) + "</p></div>");
     }
 
     /** Result of the dashboard's "Send test email" button. */
-    static String emailTestResultHtml(boolean success, String message) {
+    String emailTestResultHtml(boolean success, String message) {
         String cardClass = success ? "card result-ok" : "card result-fail";
         String icon = success ? "✓ " : "✗ ";
         String textClass = success ? "detail" : "error";
-        return layout("Screen Locker — Test email", "<div class='" + cardClass + "'>"
-                + "<h1>" + icon + "Test email</h1>"
+        return layout(tr(R.string.web_title_test_email), "<div class='" + cardClass + "'>"
+                + "<h1>" + icon + tr(R.string.web_test_email_heading) + "</h1>"
                 + "<p class='" + textClass + "'>" + escapeHtml(message) + "</p>"
-                + "<p class='muted' style='margin-top:10px'><a href='/'>&larr; Back to dashboard</a></p>"
+                + "<p class='muted' style='margin-top:10px'><a href='/'>" + tr(R.string.web_back_to_dashboard) + "</a></p>"
                 + "</div>");
     }
 
@@ -177,20 +180,21 @@ class AdminTemplates {
         boolean disabled = store.isDisabledAll();
         boolean currentlyLocked = !disabled
                 && (ScheduleChecker.isLockedNow(context) || store.isForcedLock());
+        boolean scheduleAloneLocked = ScheduleChecker.isLockedByScheduleAloneNow(context);
         long bonusUntil = store.getBonusUntil();
         boolean bonusActive = bonusUntil > System.currentTimeMillis();
         String bonusLine = bonusActive
-                ? "Bonus time until " + java.time.Instant.ofEpochMilli(bonusUntil)
+                ? tr(R.string.web_bonus_until, java.time.Instant.ofEpochMilli(bonusUntil)
                         .atZone(java.time.ZoneId.systemDefault())
-                        .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
-                : "No bonus time active";
+                        .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")))
+                : tr(R.string.web_no_bonus_active);
         long forcedLockUntil = store.getForcedLockUntil();
-        String quickLockLine = !store.isForcedLock() ? "No quick lock active"
+        String quickLockLine = !store.isForcedLock() ? tr(R.string.web_quick_lock_none)
                 : (forcedLockUntil > System.currentTimeMillis()
-                        ? "Quick lock until " + java.time.Instant.ofEpochMilli(forcedLockUntil)
+                        ? tr(R.string.web_quick_lock_until, java.time.Instant.ofEpochMilli(forcedLockUntil)
                                 .atZone(java.time.ZoneId.systemDefault())
-                                .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
-                        : "Quick lock active (until next scheduled time)");
+                                .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")))
+                        : tr(R.string.web_quick_lock_until_next));
         boolean mdnsEnabled = store.isMdnsEnabled();
         String mdnsAddr = WebServerService.getBoundMdnsAddress();
         boolean otaEnabled = store.isOtaUpdatesEnabled();
@@ -198,24 +202,27 @@ class AdminTemplates {
         boolean hasStagedUpdate = stagedUpdate.exists();
         String otaStatusLine;
         if (!otaEnabled) {
-            otaStatusLine = "OTA updates: disabled";
+            otaStatusLine = tr(R.string.web_ota_disabled_status);
         } else if (hasStagedUpdate) {
-            otaStatusLine = "A build is staged (" + (stagedUpdate.length() / 1024) + " KB) — ready to install.";
+            otaStatusLine = tr(R.string.web_ota_staged_status, stagedUpdate.length() / 1024);
         } else {
             long tokenExpiry = store.getUpdateTokenExpiry();
             otaStatusLine = tokenExpiry > System.currentTimeMillis()
-                    ? "Token emailed — valid until " + java.time.Instant.ofEpochMilli(tokenExpiry)
+                    ? tr(R.string.web_ota_token_emailed_status, java.time.Instant.ofEpochMilli(tokenExpiry)
                             .atZone(java.time.ZoneId.systemDefault())
-                            .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss"))
-                    : "No build staged, no pending token.";
+                            .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")))
+                    : tr(R.string.web_ota_none_status);
         }
         String bonusBadge = "<div id='bonus-badge' style='display:" + (bonusActive ? "flex" : "none")
                 + ";align-items:center;gap:6px;position:fixed;top:10px;right:10px;"
                 + "background:rgba(37,99,235,.85);color:#fff;padding:6px 14px;border-radius:20px;"
                 + "font-size:13px;z-index:1000;box-shadow:0 2px 6px rgba(0,0,0,.2)'>"
-                + "Bonus: <span id='bonus-badge-time'></span></div>";
+                + escapeHtml(tr(R.string.web_bonus_badge_prefix)) + "<span id='bonus-badge-time'></span></div>";
         String bonusScript = "<script>(function(){"
                 + "var bonusUntil=" + bonusUntil + ";"
+                + "var noneText=" + jsString(tr(R.string.web_no_bonus_active)) + ";"
+                + "var statusPrefix=" + jsString(tr(R.string.web_bonus_status_prefix)) + ";"
+                + "var statusSuffix=" + jsString(tr(R.string.web_bonus_status_suffix)) + ";"
                 + "function pad(n){return n<10?'0'+n:''+n;}"
                 + "function fmt(ms){var t=Math.max(0,Math.floor(ms/1000));var h=Math.floor(t/3600);"
                 + "var m=Math.floor((t%3600)/60);var s=t%60;"
@@ -225,18 +232,18 @@ class AdminTemplates {
                 + "var badge=document.getElementById('bonus-badge');"
                 + "var status=document.getElementById('bonus-status');"
                 + "var cancelForm=document.getElementById('bonus-cancel-form');"
-                + "if(remaining<=0){if(status)status.textContent='No bonus time active';"
+                + "if(remaining<=0){if(status)status.textContent=noneText;"
                 + "if(badge)badge.style.display='none';"
                 + "if(cancelForm)cancelForm.style.display='none';"
                 + "if(timer)clearInterval(timer);return;}"
-                + "if(status)status.textContent='Bonus time: '+fmt(remaining)+' remaining';"
+                + "if(status)status.textContent=statusPrefix+fmt(remaining)+statusSuffix;"
                 + "var bt=document.getElementById('bonus-badge-time');if(bt)bt.textContent=fmt(remaining);}"
                 + "if(bonusUntil>Date.now()){tick();timer=setInterval(tick,1000);}"
                 + "})();</script>";
         String disconnectedBadge = "<div id='disconnected-badge' style='display:none;align-items:center;gap:6px;"
                 + "position:fixed;top:10px;left:10px;background:rgba(220,38,38,.9);color:#fff;"
                 + "padding:6px 14px;border-radius:20px;font-size:13px;z-index:1000;"
-                + "box-shadow:0 2px 6px rgba(0,0,0,.2)'>Disconnected — tablet unreachable</div>";
+                + "box-shadow:0 2px 6px rgba(0,0,0,.2)'>" + escapeHtml(tr(R.string.web_disconnected_badge)) + "</div>";
         String disconnectedScript = "<script>(function(){"
                 + "function check(){var badge=document.getElementById('disconnected-badge');"
                 + "var ctrl=('AbortController' in window)?new AbortController():null;"
@@ -247,205 +254,225 @@ class AdminTemplates {
                 + ".catch(function(){if(timeout)clearTimeout(timeout);if(badge)badge.style.display='flex';});}"
                 + "check();setInterval(check,30000);"
                 + "})();</script>";
-        return layout("Screen Locker — Dashboard", bonusBadge + disconnectedBadge + "<div class='card'>"
+        // Whenever the real current state (currentlyLocked) disagrees with
+        // what the plain day schedule alone would say right now, something
+        // else is overriding it (bonus, disable-all, unlockOverridingSchedule
+        // unlocking it — or a quick lock locking it) — flag that plainly so
+        // a parent glancing at the dashboard never has to infer it.
+        String statusMismatchBadge = "";
+        if (currentlyLocked != scheduleAloneLocked) {
+            String color = currentlyLocked ? "rgba(217,119,6,.9)" : "rgba(22,163,74,.9)";
+            String text = currentlyLocked
+                    ? tr(R.string.web_locked_outside_schedule)
+                    : tr(R.string.web_unlocked_outside_schedule);
+            statusMismatchBadge = "<div style='display:flex;align-items:center;gap:6px;position:fixed;"
+                    + "bottom:10px;right:10px;background:" + color + ";color:#fff;padding:6px 14px;"
+                    + "border-radius:20px;font-size:13px;z-index:1000;box-shadow:0 2px 6px rgba(0,0,0,.2)'>"
+                    + escapeHtml(text) + "</div>";
+        }
+        return layout(tr(R.string.web_title_dashboard), bonusBadge + disconnectedBadge + statusMismatchBadge + "<div class='card'>"
                 + "<h1>Screen Locker</h1>"
-                + "<p class='muted'>Version " + escapeHtml(appVersion()) + "</p>"
-                + "<p class='muted'>Restrictions: " + (disabled ? "all DISABLED" : "active") + "</p>"
-                + "<p class='muted'>Currently locked: " + (currentlyLocked ? "yes" : "no") + "</p>"
+                + "<p class='muted'>" + tr(R.string.web_version_label, escapeHtml(appVersion())) + "</p>"
+                + "<p class='muted'>" + (disabled ? tr(R.string.web_restrictions_disabled) : tr(R.string.web_restrictions_active)) + "</p>"
+                + "<p class='muted'>" + tr(R.string.web_currently_locked, currentlyLocked ? tr(R.string.web_yes) : tr(R.string.web_no)) + "</p>"
                 + "<p class='muted'>" + bonusLine + "</p>"
                 + "<p class='muted'>" + quickLockLine + "</p>"
-                + "<form method='POST' action='/logout'><button type='submit'>Log out</button></form>"
+                + "<form method='POST' action='/logout'><button type='submit'>" + tr(R.string.web_log_out_button) + "</button></form>"
                 + "</div>"
                 + "<div class='card'>"
-                + "<h1>Schedule</h1>"
+                + "<h1>" + tr(R.string.web_schedule_heading) + "</h1>"
                 + "<p class='muted'>" + scheduleSummary() + "</p>"
-                + "<a href='/schedule'><button type='button'>Edit schedule</button></a>"
+                + "<a href='/schedule'><button type='button'>" + tr(R.string.web_edit_schedule_button) + "</button></a>"
                 + "<hr style='margin:16px 0;border:none;border-top:1px solid #eee'>"
                 + "<form method='POST' action='/schedule/message'>" + csrfField()
-                + "<label>Message shown on the lock screen when locked by schedule</label>"
+                + "<label>" + tr(R.string.web_schedule_message_label) + "</label>"
                 + "<input type='text' name='text' id='schedule_lock_text' value='"
                 + escapeHtml(store.getScheduleLockText()) + "'>"
-                + "<label>Or pick a saved template</label>"
+                + "<label>" + tr(R.string.web_pick_saved_template) + "</label>"
                 + "<select onchange=\"if(this.value)document.getElementById('schedule_lock_text').value=this.value\">"
-                + "<option value=''>-- saved templates --</option>"
-                + scheduleTemplateOptionsHtml()
+                + "<option value=''>" + tr(R.string.web_saved_templates_placeholder) + "</option>"
+                + templateOptionsHtml(store.getScheduleLockTemplates(), R.array.schedule_lock_standard_templates)
                 + "</select>"
-                + "<button type='submit'>Save message</button>"
+                + "<button type='submit'>" + tr(R.string.web_save_message_button) + "</button>"
                 + "</form>"
                 + "<details style='margin-top:12px'>"
-                + "<summary class='muted' style='cursor:pointer'>Edit saved templates</summary>"
+                + "<summary class='muted' style='cursor:pointer'>" + tr(R.string.web_edit_saved_templates) + "</summary>"
                 + "<form method='POST' action='/schedule/templates'>" + csrfField()
-                + "<label>One per line</label>"
+                + "<label>" + tr(R.string.web_one_per_line) + "</label>"
                 + "<textarea name='templates' rows='4' style='width:100%;box-sizing:border-box;padding:8px;"
                 + "border:1px solid #ccc;border-radius:4px;font-family:inherit'>"
                 + escapeHtml(String.join("\n", store.getScheduleLockTemplates())) + "</textarea>"
-                + "<button type='submit'>Save templates</button>"
+                + "<button type='submit'>" + tr(R.string.web_save_templates_button) + "</button>"
                 + "</form></details>"
                 + "</div>"
                 + "<div class='card'>"
-                + "<h1>Bonus time</h1>"
+                + "<h1>" + tr(R.string.web_bonus_heading) + "</h1>"
                 + "<p class='muted' id='bonus-status'>" + escapeHtml(bonusLine) + "</p>"
                 + "<form method='POST' action='/bonus'>" + csrfField()
-                + "<label>Extra minutes (one-off, doesn't change the schedule)</label>"
+                + "<label>" + tr(R.string.web_bonus_extra_minutes_label) + "</label>"
                 + "<input type='text' name='minutes' value='30'>"
-                + "<button type='submit'>Grant bonus time</button>"
+                + "<button type='submit'>" + tr(R.string.web_grant_bonus_button) + "</button>"
                 + "</form>"
                 + "<form method='POST' action='/bonus/cancel' id='bonus-cancel-form' style='margin-top:8px;"
                 + (bonusActive ? "" : "display:none;") + "'>" + csrfField()
-                + "<button type='submit' class='danger'>Cancel bonus time</button>"
+                + "<button type='submit' class='danger'>" + tr(R.string.web_cancel_bonus_button) + "</button>"
                 + "</form>"
                 + "</div>"
                 + "<div class='card'>"
-                + "<h1>Quick lock</h1>"
+                + "<h1>" + tr(R.string.web_quicklock_heading) + "</h1>"
                 + "<form method='POST' action='/quicklock'>" + csrfField()
-                + "<label>Message shown on the lock screen</label>"
+                + "<label>" + tr(R.string.web_quicklock_message_label) + "</label>"
                 + "<input type='text' name='text' id='quicklock_text' value='" + quickLockText + "'>"
-                + "<label>Or pick a saved template</label>"
+                + "<label>" + tr(R.string.web_pick_saved_template) + "</label>"
                 + "<select onchange=\"if(this.value)document.getElementById('quicklock_text').value=this.value\">"
-                + "<option value=''>-- saved templates --</option>"
-                + templateOptionsHtml()
+                + "<option value=''>" + tr(R.string.web_saved_templates_placeholder) + "</option>"
+                + templateOptionsHtml(store.getQuickLockTemplates(), R.array.quick_lock_standard_templates)
                 + "</select>"
-                + "<label>Duration in minutes (optional — leave blank to lock until the next scheduled time)</label>"
-                + "<input type='number' name='minutes' min='0' placeholder='e.g. 15'>"
-                + "<button type='submit'>Lock now</button>"
+                + "<label>" + tr(R.string.web_quicklock_duration_label) + "</label>"
+                + "<select name='minutes' id='quicklock_minutes_select' "
+                + "onchange=\"document.getElementById('quicklock_minutes_custom').style.display="
+                + "(this.value==='custom'?'block':'none')\">"
+                + "<option value='0'>" + tr(R.string.web_quicklock_duration_until) + "</option>"
+                + "<option value='10'>" + tr(R.string.web_quicklock_duration_minutes_option, 10) + "</option>"
+                + "<option value='15'>" + tr(R.string.web_quicklock_duration_minutes_option, 15) + "</option>"
+                + "<option value='30'>" + tr(R.string.web_quicklock_duration_minutes_option, 30) + "</option>"
+                + "<option value='60'>" + tr(R.string.web_quicklock_duration_minutes_option, 60) + "</option>"
+                + "<option value='custom'>" + tr(R.string.web_quicklock_duration_custom_option) + "</option>"
+                + "</select>"
+                + "<input type='number' name='minutes_custom' id='quicklock_minutes_custom' min='1'"
+                + " placeholder='" + tr(R.string.web_quicklock_duration_custom_label) + "'"
+                + " style='display:none;margin-top:6px'>"
+                + "<button type='submit'>" + tr(R.string.web_lock_now_button) + "</button>"
                 + "</form>"
                 + "<form method='POST' action='/quicklock/stop' style='margin-top:8px'>" + csrfField()
-                + "<button type='submit' class='danger'>Unlock</button>"
+                + "<button type='submit' class='danger'>" + tr(R.string.web_unlock_button) + "</button>"
                 + "</form>"
                 + "<details style='margin-top:12px'>"
-                + "<summary class='muted' style='cursor:pointer'>Edit saved templates</summary>"
+                + "<summary class='muted' style='cursor:pointer'>" + tr(R.string.web_edit_saved_templates) + "</summary>"
                 + "<form method='POST' action='/quicklock/templates'>" + csrfField()
-                + "<label>One per line</label>"
+                + "<label>" + tr(R.string.web_one_per_line) + "</label>"
                 + "<textarea name='templates' rows='4' style='width:100%;box-sizing:border-box;padding:8px;"
                 + "border:1px solid #ccc;border-radius:4px;font-family:inherit'>"
                 + escapeHtml(String.join("\n", store.getQuickLockTemplates())) + "</textarea>"
-                + "<button type='submit'>Save templates</button>"
+                + "<button type='submit'>" + tr(R.string.web_save_templates_button) + "</button>"
                 + "</form></details>"
                 + "</div>"
                 + "<div class='card'>"
-                + "<h1>Lock screen appearance</h1>"
+                + "<h1>" + tr(R.string.web_appearance_heading) + "</h1>"
                 + "<form method='POST' action='/appearance'>" + csrfField()
-                + "<label>Background color</label><input type='color' name='bg' value='"
+                + "<label>" + tr(R.string.web_bg_color_label) + "</label><input type='color' name='bg' value='"
                 + colorToHex(store.getLockBgColor()) + "'>"
-                + "<label>Text color</label><input type='color' name='text' value='"
+                + "<label>" + tr(R.string.web_text_color_label) + "</label><input type='color' name='text' value='"
                 + colorToHex(store.getLockTextColor()) + "'>"
-                + "<label>Font</label><select name='font'>" + fontOptionsHtml(store.getLockFont()) + "</select>"
-                + "<button type='submit'>Save appearance</button>"
+                + "<label>" + tr(R.string.web_font_label) + "</label><select name='font'>" + fontOptionsHtml(store.getLockFont()) + "</select>"
+                + "<button type='submit'>" + tr(R.string.web_save_appearance_button) + "</button>"
                 + "</form></div>"
                 + "<div class='card'>"
-                + "<h1>Recovery math difficulty</h1>"
+                + "<h1>" + tr(R.string.web_math_difficulty_heading) + "</h1>"
                 + "<form method='POST' action='/child-age'>" + csrfField()
-                + "<label>Child's age</label>"
+                + "<label>" + tr(R.string.web_child_age_label) + "</label>"
                 + "<input type='number' name='child_age' min='" + MathDifficulty.MIN_AGE + "' max='"
                 + MathDifficulty.MAX_AGE + "' value='" + store.getChildAge() + "'>"
-                + "<button type='submit'>Save</button>"
+                + "<button type='submit'>" + tr(R.string.web_save_button) + "</button>"
                 + "</form></div>"
                 + "<div class='card'>"
-                + "<h1>Lock screen language</h1>"
+                + "<h1>" + tr(R.string.web_lock_language_heading) + "</h1>"
                 + "<form method='POST' action='/language'>" + csrfField()
                 + "<select name='lang'>" + languageOptionsHtml(store.getLockLanguage()) + "</select>"
-                + "<button type='submit'>Save language</button>"
+                + "<button type='submit'>" + tr(R.string.web_save_language_button) + "</button>"
                 + "</form></div>"
                 + "<div class='card'>"
-                + "<h1>Recovery email</h1>"
+                + "<h1>" + tr(R.string.web_recovery_email_heading) + "</h1>"
                 + "<p class='muted'>" + (store.isEmailConfigured()
-                    ? "Currently set to " + escapeHtml(store.getRecoveryEmail()) + ". Save new details below to change it."
-                    : "Not set up yet — lets you recover a forgotten password and get alerted about lockouts.") + "</p>"
+                    ? tr(R.string.web_recovery_email_set, escapeHtml(store.getRecoveryEmail()))
+                    : tr(R.string.web_recovery_email_not_set)) + "</p>"
                 + "<form method='POST' action='/email'>" + csrfField()
                 + emailSetupInstructionsHtml()
-                + "<label>Recovery email (where alerts go)</label><input type='text' name='email' placeholder='you@example.com'>"
-                + "<label>Resend API key</label><input type='password' name='app_password' placeholder='re_...'>"
-                + "<button type='submit'>Save</button> "
-                + "<button type='submit' formaction='/email/test' style='background:#6b7280'>Send test email</button>"
+                + "<label>" + tr(R.string.web_recovery_email_label) + "</label><input type='text' name='email' placeholder='you@example.com'>"
+                + "<label>" + tr(R.string.web_resend_key_label) + "</label>"
+                + "<input type='password' name='app_password' placeholder='re_...' autocomplete='off'>"
+                + "<button type='submit'>" + tr(R.string.web_save_button) + "</button> "
+                + "<button type='submit' formaction='/email/test' style='background:#6b7280'>" + tr(R.string.web_send_test_email_button) + "</button>"
                 + "</form></div>"
                 + "<div class='card'>"
-                + "<h1>Hand off to someone else</h1>"
-                + "<p class='muted'>Disables all restrictions until you turn this back on.</p>"
+                + "<h1>" + tr(R.string.web_handoff_heading) + "</h1>"
+                + "<p class='muted'>" + tr(R.string.web_handoff_desc) + "</p>"
                 + "<form method='POST' action='/disable-all'>" + csrfField()
                 + "<input type='hidden' name='disabled' value='" + (disabled ? "0" : "1") + "'>"
                 + "<button type='submit' class='" + (disabled ? "" : "danger") + "'>"
-                + (disabled ? "Re-enable restrictions" : "Disable everything") + "</button>"
+                + (disabled ? tr(R.string.web_reenable_button) : tr(R.string.web_disable_everything_button)) + "</button>"
                 + "</form></div>"
                 + "<div class='card'>"
-                + "<h1>Untrusted network</h1>"
-                + "<p class='muted'>Turns off this web panel entirely. Restrictions/schedule keep "
-                + "running — only the network admin access is removed. Re-enable from the tablet's "
-                + "own Admin panel (there is no remote way back on).</p>"
+                + "<h1>" + tr(R.string.web_untrusted_heading) + "</h1>"
+                + "<p class='muted'>" + tr(R.string.web_untrusted_desc) + "</p>"
                 + "<form method='POST' action='/disable-webserver' "
-                + "onsubmit=\"return confirm('Turn off the web panel? You will need the tablet itself to turn it back on.')\">"
+                + "onsubmit=\"return confirm('" + jsEscape(tr(R.string.web_disable_webpanel_confirm)) + "')\">"
                 + csrfField()
-                + "<button type='submit' class='danger'>Disable web panel</button>"
+                + "<button type='submit' class='danger'>" + tr(R.string.web_disable_webpanel_button) + "</button>"
                 + "</form></div>"
                 + "<div class='card'>"
-                + "<h1>Easier address (mDNS)</h1>"
-                + "<p class='muted'>Reach this panel by name instead of typing the IP address — e.g. "
-                + "http://" + escapeHtml(store.getMdnsHostname()) + ".local:" + WebServerService.PORT
-                + " — from any device on the same network. Off by default.</p>"
+                + "<h1>" + tr(R.string.web_mdns_heading) + "</h1>"
+                + "<p class='muted'>" + tr(R.string.web_mdns_desc,
+                        "http://" + escapeHtml(store.getMdnsHostname()) + ".local:" + WebServerService.PORT) + "</p>"
                 + "<form method='POST' action='/mdns/toggle'>" + csrfField()
                 + "<input type='hidden' name='enabled' value='" + (mdnsEnabled ? "0" : "1") + "'>"
                 + "<button type='submit' class='" + (mdnsEnabled ? "danger" : "") + "'>"
-                + (mdnsEnabled ? "Disable easier address" : "Enable easier address") + "</button>"
+                + (mdnsEnabled ? tr(R.string.web_mdns_disable_button) : tr(R.string.web_mdns_enable_button)) + "</button>"
                 + "</form>"
                 + (mdnsEnabled ? ("<form method='POST' action='/mdns/hostname' style='margin-top:8px'>" + csrfField()
-                        + "<label>Name</label>"
+                        + "<label>" + tr(R.string.web_mdns_name_label) + "</label>"
                         + "<input type='text' name='hostname' value='" + escapeHtml(store.getMdnsHostname()) + "'>"
-                        + "<button type='submit'>Save name</button>"
+                        + "<button type='submit'>" + tr(R.string.web_save_name_button) + "</button>"
                         + "</form>"
                         + "<p class='muted' style='margin-top:10px'>" + (mdnsAddr != null
-                                ? "Currently reachable at http://" + escapeHtml(mdnsAddr)
-                                : "Starting…") + "</p>") : "")
+                                ? tr(R.string.web_mdns_reachable, "http://" + escapeHtml(mdnsAddr))
+                                : tr(R.string.web_mdns_starting)) + "</p>") : "")
                 + "</div>"
                 + "<div class='card'>"
-                + "<h1>App updates (developer)</h1>"
-                + "<p class='muted'>Push a bugfix build without taking the tablet away from your kid. Off "
-                + "by default. Even when on, pushing a build needs this login session <em>and</em> a fresh "
-                + "one-time token sent to your recovery email — a leaked password alone isn't enough.</p>"
+                + "<h1>" + tr(R.string.web_ota_heading) + "</h1>"
+                + "<p class='muted'>" + tr(R.string.web_ota_desc, "<em>" + tr(R.string.web_ota_and_em) + "</em>") + "</p>"
                 + "<form method='POST' action='/ota/toggle'>" + csrfField()
                 + "<input type='hidden' name='enabled' value='" + (otaEnabled ? "0" : "1") + "'>"
                 + "<button type='submit' class='" + (otaEnabled ? "danger" : "") + "'>"
-                + (otaEnabled ? "Disable OTA updates" : "Enable OTA updates") + "</button>"
+                + (otaEnabled ? tr(R.string.web_ota_disable_button) : tr(R.string.web_ota_enable_button)) + "</button>"
                 + "</form>"
                 + (otaEnabled ? ("<p class='muted' style='margin-top:10px'>" + otaStatusLine + "</p>"
                         + "<form method='POST' action='/update/request-token' style='margin-top:8px'>" + csrfField()
                         + "<button type='submit'" + (store.isEmailConfigured() ? "" : " disabled") + ">"
-                        + "Email me an update token</button>"
+                        + tr(R.string.web_email_update_token_button) + "</button>"
                         + "</form>"
-                        + (store.isEmailConfigured() ? "" : "<p class='muted'>Set up a recovery email above first.</p>")
+                        + (store.isEmailConfigured() ? "" : "<p class='muted'>" + tr(R.string.web_setup_recovery_email_first) + "</p>")
                         + (hasStagedUpdate
                                 ? "<form method='POST' action='/update/install' style='margin-top:8px' "
-                                        + "onsubmit=\"return confirm('Trigger the install prompt on the tablet now?')\">"
+                                        + "onsubmit=\"return confirm('" + jsEscape(tr(R.string.web_install_staged_confirm)) + "')\">"
                                         + csrfField()
-                                        + "<button type='submit'>Install staged build now</button>"
+                                        + "<button type='submit'>" + tr(R.string.web_install_staged_button) + "</button>"
                                         + "</form>"
                                 : "")
                         + "<details style='margin-top:12px'>"
-                        + "<summary class='muted' style='cursor:pointer'>How do I push a build?</summary>"
+                        + "<summary class='muted' style='cursor:pointer'>" + tr(R.string.web_ota_howto_summary) + "</summary>"
                         + "<div style='margin-top:10px;font-size:13px;color:#444;line-height:1.5'>"
                         + "<ol style='padding-left:18px;margin:8px 0'>"
-                        + "<li>Click \"Email me an update token\" above and check your email.</li>"
-                        + "<li>From a machine logged into this dashboard (so you have the session cookie), run:"
+                        + "<li>" + tr(R.string.web_ota_howto_step1) + "</li>"
+                        + "<li>" + tr(R.string.web_ota_howto_step2)
                         + "<br><code style='word-break:break-all'>curl -T app-release.apk -H \"X-Update-Token: &lt;token&gt;\" "
                         + "-b cookies.txt http://" + escapeHtml(WebServerService.getBoundAddress()) + "/update</code></li>"
-                        + "<li>Check the SHA-256 printed back matches your local build.</li>"
-                        + "<li>Click \"Install staged build now\" — the install prompt appears on the tablet; "
-                        + "one tap there finishes it (Android requires that regardless of how the file got there).</li>"
+                        + "<li>" + tr(R.string.web_ota_howto_step3) + "</li>"
+                        + "<li>" + tr(R.string.web_ota_howto_step4) + "</li>"
                         + "</ol>"
                         + (WebServerService.getBoundMdnsAddress() != null
-                                ? "<p>The curl command uses the IP directly for reliability — but you can still "
-                                        + "just <em>browse</em> to http://" + escapeHtml(WebServerService.getBoundMdnsAddress())
-                                        + " from anywhere else on the network.</p>"
+                                ? "<p>" + tr(R.string.web_ota_howto_mdns_note,
+                                        "http://" + escapeHtml(WebServerService.getBoundMdnsAddress())) + "</p>"
                                 : "")
                         + "</div></details>") : "")
                 + "</div>"
                 + "<div class='card' style='border:1px dashed #dc2626'>"
-                + "<h1 style='color:#dc2626'>Danger zone</h1>"
-                + "<p class='muted'>Wipes every setting this app has stored — password, schedule, "
-                + "templates, appearance, recovery email, everything — and returns to first-time setup. "
-                + "Device Admin and overlay permissions are not affected.</p>"
+                + "<h1 style='color:#dc2626'>" + tr(R.string.web_danger_heading) + "</h1>"
+                + "<p class='muted'>" + tr(R.string.web_danger_desc) + "</p>"
                 + "<form method='POST' action='/factory-reset' "
-                + "onsubmit=\"return confirm('Wipe all Screen Locker settings and start over? This cannot be undone.')\">"
+                + "onsubmit=\"return confirm('" + jsEscape(tr(R.string.web_factory_reset_confirm)) + "')\">"
                 + csrfField()
-                + "<button type='submit' class='danger'>Factory reset</button>"
+                + "<button type='submit' class='danger'>" + tr(R.string.web_factory_reset_button) + "</button>"
                 + "</form></div>"
                 + bonusScript + disconnectedScript);
     }
@@ -455,11 +482,11 @@ class AdminTemplates {
         for (int day = 0; day < 7; day++) {
             if (!store.isDayRestricted(day)) continue;
             if (sb.length() > 0) sb.append(", ");
-            sb.append(DAY_NAMES[day].substring(0, 3)).append(' ')
+            sb.append(dayName(day), 0, 3).append(' ')
                     .append(formatMinutes(store.getDayStartMinutes(day))).append('-')
                     .append(formatMinutes(store.getDayEndMinutes(day)));
         }
-        return sb.length() == 0 ? "No restricted days set — screen is always available." : sb.toString();
+        return sb.length() == 0 ? tr(R.string.web_schedule_no_restricted) : sb.toString();
     }
 
     private static String formatMinutes(int minutes) {
@@ -490,7 +517,7 @@ class AdminTemplates {
             rows.append("<div style='display:flex;align-items:center;gap:8px;margin-bottom:8px'>")
                     .append("<label style='flex:1'><input type='checkbox' name='restricted_").append(day)
                     .append("' value='1'").append(restricted ? " checked" : "").append("> ")
-                    .append(DAY_NAMES[day]).append("</label>")
+                    .append(dayName(day)).append("</label>")
                     .append("<input type='text' name='start_").append(day).append("' value='")
                     .append(escapeHtml(startVal)).append("' style='width:70px' pattern='\\d{1,2}:\\d{2}'>")
                     .append(" – ")
@@ -502,53 +529,69 @@ class AdminTemplates {
                 ? "<" + (formParams != null ? "div class='error'" : "p class='muted'") + ">" + message
                         + (formParams != null ? "</div>" : "</p>")
                 : "";
-        return layout("Screen Locker — Schedule", "<div class='card'>"
-                + "<h1>Allowed time per day</h1>"
-                + "<p class='muted'>Unchecked days have no restriction (screen always available). "
-                + "Outside the checked window, the tablet locks automatically.</p>"
+        return layout(tr(R.string.web_title_schedule), "<div class='card'>"
+                + "<h1>" + tr(R.string.web_schedule_page_heading) + "</h1>"
+                + "<p class='muted'>" + tr(R.string.web_schedule_page_desc) + "</p>"
                 + msgHtml
                 + "<form method='POST' action='/schedule'>" + csrfField()
                 + rows
-                + "<button type='submit' style='margin-top:8px'>Save schedule</button>"
+                + "<button type='submit' style='margin-top:8px'>" + tr(R.string.web_save_schedule_button) + "</button>"
                 + "</form>"
-                + "<p class='muted' style='margin-top:12px'><a href='/'>&larr; Back to dashboard</a></p>"
+                + "<p class='muted' style='margin-top:12px'><a href='/'>" + tr(R.string.web_back_to_dashboard) + "</a></p>"
                 + "</div>");
     }
 
-    private static String languageOptionsHtml(String selected) {
+    private String languageOptionsHtml(String selected) {
+        String[] labels = Localization.localizedContext(context).getResources().getStringArray(R.array.language_labels);
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < LANG_VALUES.length; i++) {
             sb.append("<option value='").append(LANG_VALUES[i]);
             if (LANG_VALUES[i].equals(selected)) sb.append("' selected='selected");
-            sb.append("'>").append(LANG_LABELS[i]).append("</option>");
+            sb.append("'>").append(labels[i]).append("</option>");
         }
         return sb.toString();
     }
 
-    private String templateOptionsHtml() {
-        StringBuilder sb = new StringBuilder();
-        for (String template : store.getQuickLockTemplates()) {
+    /**
+     * Builds the saved-template <option> list, grouped into "Standard"
+     * (matches this language's built-in templates, by text) and "Custom"
+     * (everything else a parent typed in) — so it's visually obvious which
+     * ones will get swapped out automatically on a language change
+     * (see AdminHandlers.handleLanguage) and which won't.
+     */
+    private String templateOptionsHtml(List<String> templates, int standardArrayResId) {
+        List<String> standard = java.util.Arrays.asList(
+                Localization.localizedContext(context).getResources().getStringArray(standardArrayResId));
+        StringBuilder standardOut = new StringBuilder();
+        StringBuilder customOut = new StringBuilder();
+        for (String template : templates) {
             String escaped = escapeHtml(template);
-            sb.append("<option value='").append(escaped).append("'>").append(escaped).append("</option>");
+            String option = "<option value='" + escaped + "'>" + escaped + "</option>";
+            if (standard.contains(template)) {
+                standardOut.append(option);
+            } else {
+                customOut.append(option);
+            }
         }
-        return sb.toString();
-    }
-
-    private String scheduleTemplateOptionsHtml() {
         StringBuilder sb = new StringBuilder();
-        for (String template : store.getScheduleLockTemplates()) {
-            String escaped = escapeHtml(template);
-            sb.append("<option value='").append(escaped).append("'>").append(escaped).append("</option>");
+        if (standardOut.length() > 0) {
+            sb.append("<optgroup label='").append(escapeHtml(tr(R.string.web_standard_templates_group))).append("'>")
+                    .append(standardOut).append("</optgroup>");
+        }
+        if (customOut.length() > 0) {
+            sb.append("<optgroup label='").append(escapeHtml(tr(R.string.web_custom_templates_group))).append("'>")
+                    .append(customOut).append("</optgroup>");
         }
         return sb.toString();
     }
 
-    private static String fontOptionsHtml(String selected) {
+    private String fontOptionsHtml(String selected) {
+        String[] labels = Localization.localizedContext(context).getResources().getStringArray(R.array.font_labels);
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < FONT_VALUES.length; i++) {
             sb.append("<option value='").append(FONT_VALUES[i]);
             if (FONT_VALUES[i].equals(selected)) sb.append("' selected='selected");
-            sb.append("'>").append(FONT_LABELS[i]).append("</option>");
+            sb.append("'>").append(labels[i]).append("</option>");
         }
         return sb.toString();
     }
@@ -581,5 +624,18 @@ class AdminTemplates {
         // inject markup/script — escape it same as the other four.
         return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
                 .replace("\"", "&quot;").replace("'", "&#39;");
+    }
+
+    /** Escapes a string for safe embedding inside a single-quoted JS string
+     * literal within an onsubmit='...' HTML attribute (confirm() prompts). */
+    private static String jsEscape(String s) {
+        return s.replace("\\", "\\\\").replace("'", "\\'");
+    }
+
+    /** A full single-quoted JS string literal (for <script> blocks, not HTML
+     * attributes — no need to worry about the surrounding '...' attribute
+     * quoting jsEscape() handles). */
+    private static String jsString(String s) {
+        return "'" + s.replace("\\", "\\\\").replace("'", "\\'") + "'";
     }
 }

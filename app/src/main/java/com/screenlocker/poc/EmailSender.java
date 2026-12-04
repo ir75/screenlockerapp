@@ -51,11 +51,8 @@ public class EmailSender {
         String secret = PasswordUtil.randomPassword();
         String salt = PasswordUtil.randomSalt();
         store.setSecretRecoveryPasswordHash(PasswordUtil.hash(secret, salt), salt);
-        sendAsync(context, "Your secret recovery password",
-                "Save this somewhere safe. If you ever forget the web admin password and can't "
-                        + "receive a 4-digit code by email, enter this on the login page's "
-                        + "\"Forgot password\" form instead:\n\n" + secret
-                        + "\n\nIt is single-use — a new one is generated and emailed each time you use it.",
+        sendAsync(context, Localization.tr(context, R.string.email_secret_subject),
+                Localization.tr(context, R.string.email_secret_body, secret),
                 (success, error) -> Log.i(TAG, "Initial secret recovery password email: "
                         + (success ? "sent" : "failed (" + error + ")")));
     }
@@ -169,11 +166,9 @@ public class EmailSender {
      * credentials check, and the caller (AdminHandlers, on its own request
      * thread) is fine blocking for the one network call's duration.
      */
-    public static void sendTestEmailSync(String email, String apiKey) throws IOException, JSONException {
-        send(apiKey, email, "Test email",
-                "This is a test email from the Screen Locker web admin panel's \"Send test "
-                        + "email\" button. If you got this, your recovery email and Resend API "
-                        + "key are both working correctly.");
+    public static void sendTestEmailSync(Context context, String email, String apiKey) throws IOException, JSONException {
+        send(apiKey, email, Localization.tr(context, R.string.email_test_subject),
+                Localization.tr(context, R.string.email_test_body));
     }
 
     private static void send(String apiKey, String toEmail, String subject, String body)

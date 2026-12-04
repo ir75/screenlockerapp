@@ -12,4 +12,235 @@
     <string name="new_web_password_label">Новый пароль вебморды:</string>
     <string name="write_down_notice">Запиши его. На почту тоже отправим уведомление.</string>
     <string name="done_button">Готово</string>
+
+    <string-array name="day_names">
+        <item>Воскресенье</item>
+        <item>Понедельник</item>
+        <item>Вторник</item>
+        <item>Среда</item>
+        <item>Четверг</item>
+        <item>Пятница</item>
+        <item>Суббота</item>
+    </string-array>
+
+    <string-array name="quick_lock_standard_templates">
+        <item>Пора спать</item>
+        <item>Время делать уроки</item>
+    </string-array>
+    <string-array name="schedule_lock_standard_templates">
+        <item>Экран заблокирован</item>
+        <item>Возвращайся позже</item>
+    </string-array>
+
+    <string name="web_title_setup">Screen Locker — Установка</string>
+    <string name="web_title_login">Screen Locker — Вход</string>
+    <string name="web_title_forgot_password">Screen Locker — Забыли пароль</string>
+    <string name="web_title_dashboard">Screen Locker — Панель управления</string>
+    <string name="web_title_schedule">Screen Locker — Расписание</string>
+    <string name="web_title_web_disabled">Screen Locker — Веб-сервер отключён</string>
+    <string name="web_title_test_email">Screen Locker — Тест письма</string>
+
+    <string name="web_setup_heading">Первоначальная настройка</string>
+    <string name="web_setup_subtitle">Задайте пароль для этой веб-панели администратора.</string>
+    <string name="web_setup_code_label">Код установки (показан на экране самого планшета)</string>
+    <string name="web_password_label">Пароль</string>
+    <string name="web_confirm_password_label">Подтвердите пароль</string>
+    <string name="web_lock_language_label">Язык экрана блокировки</string>
+    <string name="web_child_age_label">Возраст ребёнка</string>
+    <string name="web_child_age_hint">Определяет сложность примера на умножение, используемого для восстановления доступа/админки прямо на планшете (спека 4.3).</string>
+    <string name="web_recovery_optional_hint">Необязательно, но рекомендуется — позволяет восстановить забытый пароль и получать уведомления о блокировках.</string>
+    <string name="web_recovery_email_label">Email для восстановления (куда приходят уведомления)</string>
+    <string name="web_resend_key_label">API-ключ Resend</string>
+    <string name="web_finish_setup_button">Завершить настройку</string>
+
+    <string name="web_email_howto_summary">Как это настроить? (и насколько это безопасно?)</string>
+    <string name="web_email_howto_step1">Зарегистрируйтесь на %1$s с email-адресом, указанным выше — бесплатно, без карты.</string>
+    <string name="web_email_howto_step2">Перейдите в %1$s → Create API Key. Для %2$s выберите %3$s (не %4$s) — именно это делает ключ по-настоящему «только для отправки».</string>
+    <string name="web_email_howto_step3">Вставьте ключ (начинается с %1$s) ниже.</string>
+    <string name="web_email_howto_p1">Домен и DNS настраивать не нужно — почта уходит с общего тестового адреса Resend, который может доставлять только на адрес, с которым вы регистрировались. Поскольку это приложение всегда пишет только вам, это ограничение ничего не стоит.</string>
+    <string name="web_email_howto_p2">%1$s в отличие от пароля приложения Gmail (который работает на уровне протокола и позволяет читать почту через IMAP), у ключа Resend с правом «Sending access» просто нечего читать — за ним нет почтового ящика, только исходящий API. Если он утечёт, худшее, что может случиться — кто-то отправит письмо от имени этого приложения; прочитать что-либо он всё равно не сможет.</string>
+    <string name="web_email_howto_p2_strong">Почему это действительно «только отправка»:</string>
+    <string name="web_email_howto_p3">Отозвать ключ можно в любой момент из панели Resend — приложение просто перестанет отправлять, пока вы не зададите новый (письма ставятся в очередь и повторяются, ничего не ломается).</string>
+
+    <string name="web_forgot_password_heading">Забыли пароль</string>
+    <string name="web_email_code_button">Прислать 4-значный код на email</string>
+    <string name="web_token_or_secret_label">4-значный код или ваш секретный пароль восстановления</string>
+    <string name="web_new_password_label">Новый пароль</string>
+    <string name="web_confirm_new_password_label">Подтвердите новый пароль</string>
+    <string name="web_reset_password_button">Сбросить пароль</string>
+    <string name="web_back_to_login">← Назад ко входу</string>
+
+    <string name="web_login_button">Войти</string>
+    <string name="web_forgot_password_link">Забыли пароль?</string>
+
+    <string name="web_server_disabled_heading">Веб-сервер отключён</string>
+    <string name="web_server_disabled_body">Эта веб-панель администратора сейчас выключена. Включите её обратно прямо на устройстве (Админка).</string>
+
+    <string name="web_test_email_heading">Тест письма</string>
+    <string name="web_back_to_dashboard">← Назад на панель управления</string>
+
+    <string name="web_version_label">Версия %1$s</string>
+    <string name="web_restrictions_active">Ограничения: активны</string>
+    <string name="web_restrictions_disabled">Ограничения: ВСЕ ОТКЛЮЧЕНЫ</string>
+    <string name="web_currently_locked">Сейчас заблокировано: %1$s</string>
+    <string name="web_yes">да</string>
+    <string name="web_no">нет</string>
+    <string name="web_bonus_until">Бонусное время до %1$s</string>
+    <string name="web_no_bonus_active">Бонусное время не активно</string>
+    <string name="web_quick_lock_none">Быстрая блокировка не активна</string>
+    <string name="web_quick_lock_until">Быстрая блокировка до %1$s</string>
+    <string name="web_quick_lock_until_next">Быстрая блокировка активна (до следующего разрешённого времени)</string>
+    <string name="web_log_out_button">Выйти</string>
+
+    <string name="web_schedule_heading">Расписание</string>
+    <string name="web_edit_schedule_button">Изменить расписание</string>
+    <string name="web_schedule_no_restricted">Ограничения по дням не заданы — экран доступен всегда.</string>
+    <string name="web_schedule_message_label">Сообщение на экране блокировки при блокировке по расписанию</string>
+    <string name="web_pick_saved_template">Или выберите сохранённый шаблон</string>
+    <string name="web_saved_templates_placeholder">-- сохранённые шаблоны --</string>
+    <string name="web_save_message_button">Сохранить сообщение</string>
+    <string name="web_edit_saved_templates">Редактировать сохранённые шаблоны</string>
+    <string name="web_one_per_line">По одному на строку</string>
+    <string name="web_save_templates_button">Сохранить шаблоны</string>
+    <string name="web_standard_templates_group">Стандартные</string>
+    <string name="web_custom_templates_group">Свои</string>
+
+    <string name="web_bonus_heading">Бонусное время</string>
+    <string name="web_bonus_extra_minutes_label">Дополнительные минуты (разово, не меняет расписание)</string>
+    <string name="web_grant_bonus_button">Выдать бонусное время</string>
+    <string name="web_cancel_bonus_button">Отменить бонусное время</string>
+    <string name="web_bonus_status_prefix">Бонусное время: осталось </string>
+    <string name="web_bonus_status_suffix"></string>
+    <string name="web_bonus_badge_prefix">Бонус: </string>
+
+    <string name="web_quicklock_heading">Быстрая блокировка</string>
+    <string name="web_quicklock_message_label">Сообщение на экране блокировки</string>
+    <string name="web_quicklock_duration_label">Длительность</string>
+    <string name="web_quicklock_duration_until">До блокировки по расписанию или ручной разблокировки</string>
+    <string name="web_quicklock_duration_minutes_option">%1$d минут</string>
+    <string name="web_quicklock_duration_custom_option">Другое…</string>
+    <string name="web_quicklock_duration_custom_label">Своя длительность в минутах</string>
+    <string name="web_lock_now_button">Заблокировать сейчас</string>
+    <string name="web_unlock_button">Разблокировать</string>
+
+    <string name="web_appearance_heading">Внешний вид экрана блокировки</string>
+    <string name="web_bg_color_label">Цвет фона</string>
+    <string name="web_text_color_label">Цвет текста</string>
+    <string name="web_font_label">Шрифт</string>
+    <string name="web_save_appearance_button">Сохранить внешний вид</string>
+    <string-array name="font_labels">
+        <item>По умолчанию</item>
+        <item>Без засечек</item>
+        <item>С засечками</item>
+        <item>Моноширинный</item>
+    </string-array>
+
+    <string name="web_math_difficulty_heading">Сложность примера для восстановления</string>
+    <string name="web_save_button">Сохранить</string>
+
+    <string name="web_lock_language_heading">Язык экрана блокировки</string>
+    <string name="web_save_language_button">Сохранить язык</string>
+    <string-array name="language_labels">
+        <item>Русский</item>
+        <item>Английский</item>
+        <item>Португальский</item>
+    </string-array>
+
+    <string name="web_recovery_email_heading">Email для восстановления</string>
+    <string name="web_recovery_email_set">Сейчас указан %1$s. Чтобы изменить, сохраните новые данные ниже.</string>
+    <string name="web_recovery_email_not_set">Ещё не настроен — позволяет восстановить забытый пароль и получать уведомления о блокировках.</string>
+    <string name="web_send_test_email_button">Отправить тестовое письмо</string>
+
+    <string name="web_handoff_heading">Передать другому человеку</string>
+    <string name="web_handoff_desc">Отключает все ограничения, пока вы не включите их обратно.</string>
+    <string name="web_reenable_button">Включить ограничения обратно</string>
+    <string name="web_disable_everything_button">Отключить всё</string>
+
+    <string name="web_untrusted_heading">Недоверенная сеть</string>
+    <string name="web_untrusted_desc">Полностью отключает эту веб-панель. Ограничения/расписание продолжают работать — убирается только сетевой доступ к админке. Включить обратно можно только из локальной Админки на самом планшете (удалённого способа включить нет).</string>
+    <string name="web_disable_webpanel_confirm">Отключить веб-панель? Чтобы включить её обратно, понадобится сам планшет.</string>
+    <string name="web_disable_webpanel_button">Отключить веб-панель</string>
+
+    <string name="web_mdns_heading">Упрощённый адрес (mDNS)</string>
+    <string name="web_mdns_desc">Открывайте эту панель по имени вместо ввода IP-адреса — например, %1$s — с любого устройства в той же сети. По умолчанию выключено.</string>
+    <string name="web_mdns_disable_button">Отключить упрощённый адрес</string>
+    <string name="web_mdns_enable_button">Включить упрощённый адрес</string>
+    <string name="web_mdns_name_label">Имя</string>
+    <string name="web_save_name_button">Сохранить имя</string>
+    <string name="web_mdns_reachable">Сейчас доступно по адресу %1$s</string>
+    <string name="web_mdns_starting">Запускается…</string>
+
+    <string name="web_ota_heading">Обновления приложения (для разработчика)</string>
+    <string name="web_ota_desc">Позволяет выпустить исправление без необходимости забирать планшет у ребёнка. По умолчанию выключено. Даже когда включено, для отправки сборки нужна эта же сессия входа %1$s свежий одноразовый токен, присланный на email для восстановления — одного украденного пароля недостаточно.</string>
+    <string name="web_ota_and_em">и</string>
+    <string name="web_ota_disable_button">Отключить OTA-обновления</string>
+    <string name="web_ota_enable_button">Включить OTA-обновления</string>
+    <string name="web_ota_disabled_status">OTA-обновления: отключены</string>
+    <string name="web_ota_staged_status">Сборка загружена (%1$d КБ) — готова к установке.</string>
+    <string name="web_ota_token_emailed_status">Токен отправлен на почту — действителен до %1$s</string>
+    <string name="web_ota_none_status">Сборка не загружена, ожидающих токенов нет.</string>
+    <string name="web_email_update_token_button">Прислать токен обновления на email</string>
+    <string name="web_setup_recovery_email_first">Сначала настройте email для восстановления выше.</string>
+    <string name="web_install_staged_confirm">Запустить установку на планшете прямо сейчас?</string>
+    <string name="web_install_staged_button">Установить загруженную сборку сейчас</string>
+    <string name="web_ota_howto_summary">Как отправить сборку?</string>
+    <string name="web_ota_howto_step1">Нажмите «Прислать токен обновления на email» выше и проверьте почту.</string>
+    <string name="web_ota_howto_step2">С компьютера, где вы вошли в эту панель (чтобы была сессионная кука), выполните:</string>
+    <string name="web_ota_howto_step3">Проверьте, что выведенный SHA-256 совпадает с вашей локальной сборкой.</string>
+    <string name="web_ota_howto_step4">Нажмите «Установить загруженную сборку сейчас» — на планшете появится запрос на установку; одного нажатия там достаточно (это требование Android независимо от способа доставки файла).</string>
+    <string name="web_ota_howto_mdns_note">Команда curl использует IP напрямую для надёжности — но вы всё равно можете просто открыть %1$s в браузере с любого другого устройства в сети.</string>
+
+    <string name="web_danger_heading">Опасная зона</string>
+    <string name="web_danger_desc">Стирает все настройки приложения — пароль, расписание, шаблоны, внешний вид, email для восстановления, всё — и возвращает к первоначальной настройке. Device Admin и разрешение на поверх-экранные окна не затрагиваются.</string>
+    <string name="web_factory_reset_confirm">Стереть все настройки Screen Locker и начать заново? Это нельзя отменить.</string>
+    <string name="web_factory_reset_button">Сброс до заводских настроек</string>
+
+    <string name="web_schedule_page_heading">Разрешённое время по дням</string>
+    <string name="web_schedule_page_desc">У непомеченных дней нет ограничений (экран доступен всегда). Вне отмеченного окна планшет блокируется автоматически.</string>
+    <string name="web_save_schedule_button">Сохранить расписание</string>
+    <string name="web_schedule_saved">Расписание сохранено.</string>
+    <string name="web_schedule_day_time_error">%1$s: введите оба времени в формате ЧЧ:ММ.</string>
+    <string name="web_schedule_day_order_error">%1$s: время окончания должно быть позже времени начала (в этой версии нет ночных окон через полночь).</string>
+
+    <string name="web_disconnected_badge">Нет связи — планшет недоступен</string>
+    <string name="web_locked_outside_schedule">Заблокировано вне расписания</string>
+    <string name="web_unlocked_outside_schedule">Разблокировано вне расписания</string>
+
+    <string name="err_setup_code_wrong_retry">Слишком много неверных кодов установки. Повторите через %1$d с.</string>
+    <string name="err_setup_code_locked">Слишком много неверных кодов установки. Заблокировано на %1$d мин.</string>
+    <string name="err_setup_code_wrong">Неверный код установки — проверьте на экране самого планшета.</string>
+    <string name="err_password_too_short">Пароль должен быть не короче 4 символов.</string>
+    <string name="err_passwords_mismatch">Пароли не совпадают.</string>
+    <string name="err_login_locked_retry">Слишком много неудачных попыток. Повторите через %1$d с.</string>
+    <string name="err_login_locked">Слишком много неудачных попыток. Заблокировано на %1$d мин.</string>
+    <string name="err_wrong_password">Неверный пароль (%1$d/%2$d попыток).</string>
+    <string name="err_email_not_configured">Email для этого планшета не настроен — спросите того, кто настраивал, или воспользуйтесь восстановлением на самом устройстве (значок шестерёнки на экране блокировки).</string>
+    <string name="err_wait_before_resend">Подождите %1$d с перед повторным запросом кода.</string>
+    <string name="msg_code_sent">Код отправлен — проверьте почту. Он истекает через %1$d мин.</string>
+    <string name="err_new_password_too_short">Новый пароль должен быть не короче 4 символов.</string>
+    <string name="err_too_many_wrong_codes">Слишком много неверных кодов — запросите новый.</string>
+    <string name="err_code_wrong_or_expired">Код или пароль неверный либо истёк.</string>
+    <string name="err_email_test_missing">Сначала укажите email для восстановления и API-ключ Resend выше (или сохраните их), затем попробуйте снова.</string>
+    <string name="msg_test_email_sent">Тестовое письмо отправлено на %1$s — проверьте почту.</string>
+    <string name="err_test_email_failed">Не удалось отправить: %1$s</string>
+
+    <string name="email_secret_subject">Ваш секретный пароль восстановления</string>
+    <string name="email_secret_body">Сохраните это в надёжном месте. Если вы забудете пароль веб-панели и не сможете получить 4-значный код на почту, введите это на странице входа в форме «Забыли пароль»:\n\n%1$s\n\nОн одноразовый — новый генерируется и присылается при каждом использовании.</string>
+    <string name="email_lockout_subject">Подозрительные попытки входа в веб-панель</string>
+    <string name="email_lockout_body">На веб-панели Screen Locker только что подряд было сделано %1$d неверных попыток ввода пароля. Вход заблокирован на %2$d мин.\n\nЕсли это были не вы, возможно, кто-то в вашей домашней сети пытается подобрать пароль.</string>
+    <string name="email_code_subject">Ваш код восстановления</string>
+    <string name="email_code_body">Ваш 4-значный код для сброса пароля веб-панели:\n\n%1$s\n\nОн истекает через %2$d мин и допускает %3$d попыток.</string>
+    <string name="email_password_reset_subject">Пароль веб-панели был сброшен</string>
+    <string name="email_password_reset_body">Пароль веб-панели был только что сброшен через форму «Забыли пароль», с помощью %1$s.</string>
+    <string name="email_via_secret">вашего секретного пароля восстановления</string>
+    <string name="email_via_code">4-значного кода на email</string>
+    <string name="email_update_token_subject">Ваш одноразовый токен обновления приложения</string>
+    <string name="email_update_token_body">Ваш одноразовый токен для отправки новой сборки на планшет:\n\n%1$s\n\nОн истекает через %2$d мин и действует один раз. Шаги для отправки и установки сборки:\n\n1. Убедитесь, что cookies.txt содержит сессию входа (curl -c cookies.txt -X POST http://%3$s/login --data-urlencode \"password=...\").\n2. Загрузите сборку:\n   %4$s\n3. Проверьте, что выведенный SHA-256 совпадает с вашей локальной сборкой.\n4. На панели управления нажмите «Установить загруженную сборку сейчас» — затем подтвердите единственный запрос на установку, который появится на самом планшете.\n%5$s\nЕсли вы не запрашивали это, отключите OTA-обновления на панели управления и смените пароль администратора.</string>
+    <string name="email_update_token_mdns_note">\n(Короткий путь только для браузера: панель управления также доступна по адресу http://%1$s — команда curl выше всё равно использует IP напрямую, для надёжности.)\n</string>
+    <string name="email_build_uploaded_subject">Загружена новая сборка приложения</string>
+    <string name="email_build_uploaded_body">Новая сборка приложения (%1$d байт, SHA-256 %2$s) загружена на планшет и готова к установке. Если это были не вы, немедленно отключите OTA-обновления на панели управления и смените пароль администратора.</string>
+    <string name="email_install_triggered_subject">Запущена установка обновления</string>
+    <string name="email_install_triggered_body">Запрос на установку загруженной сборки только что был запущен на планшете.</string>
+    <string name="email_test_subject">Тестовое письмо</string>
+    <string name="email_test_body">Это тестовое письмо от кнопки «Отправить тестовое письмо» веб-панели Screen Locker. Если вы его получили — email для восстановления и API-ключ Resend работают правильно.</string>
 </resources>

@@ -70,7 +70,7 @@ public class AdminWebServer extends NanoHTTPD {
             if (!store.isPasswordSet()) {
                 if (uri.equals("/setup") && method == Method.POST) return handlers.handleSetup(params);
                 if (!uri.equals("/setup")) return redirect("/setup");
-                return page(AdminTemplates.setupPageHtml(null));
+                return page(templates.setupPageHtml(null));
             }
 
             boolean authed = isAuthed(session);
@@ -78,11 +78,27 @@ public class AdminWebServer extends NanoHTTPD {
 
             if (requiresAuth && !authed) return redirect("/login");
 
+            // Sliding session: any authenticated page view or action keeps
+            // the session alive, not just loading the dashboard — otherwise
+            // time spent reading/editing a page that isn't "/" (e.g. filling
+            // in all 7 days on /schedule) doesn't count as activity, and a
+            // parent gets kicked to /login on submit even though they were
+            // actively using the panel the whole time. /ping is excluded
+            // on purpose: it's the dashboard's own background poll (every
+            // 30s) for the "Disconnected" badge, not real user activity —
+            // counting it would let a forgotten, merely-open browser tab
+            // keep an idle session alive forever, defeating the timeout.
+            if (authed && !uri.equals("/ping")) {
+                store.touchSession(System.currentTimeMillis());
+            }
+
             // CSRF (P1 #9): every state-changing POST on an authenticated
             // route must carry the token minted at login — a defense-in-depth
-            // check independent of the SameSite=Strict session cookie, so a
-            // forged cross-site POST is rejected even if some browser's
-            // SameSite handling is ever bypassed or downgraded.
+            // check independent of the session cookie's SameSite attribute
+            // (Lax, not Strict — some iOS browsers were dropping the cookie
+            // on top-level navigation under Strict, kicking the parent back
+            // to /login mid-session), so a forged cross-site POST is still
+            // rejected even though SameSite alone no longer blocks it.
             if (requiresAuth && method == Method.POST) {
                 String csrf = params.get("csrf");
                 String expected = store.getCsrfToken();
@@ -96,9 +112,9 @@ public class AdminWebServer extends NanoHTTPD {
                 case "/login":
                     if (method == Method.POST) return handlers.handleLogin(params);
                     if (authed) return redirect("/");
-                    return page(AdminTemplates.loginPageHtml(null));
+                    return page(templates.loginPageHtml(null));
                 case "/forgot-password":
-                    return page(AdminTemplates.forgotPasswordHtml(null, null));
+                    return page(templates.forgotPasswordHtml(null, null));
                 case "/forgot-password/request-code":
                     if (method == Method.POST) return handlers.handleRequestCode();
                     break;
@@ -115,7 +131,6 @@ public class AdminWebServer extends NanoHTTPD {
                     }
                     break;
                 case "/":
-                    store.touchSession(System.currentTimeMillis());
                     return page(templates.dashboardHtml());
                 case "/ping":
                     // Polled every 30s by the dashboard's own JS (fetch) to
@@ -241,7 +256,7 @@ public class AdminWebServer extends NanoHTTPD {
 
     static Response redirectClearingCookie(String location) {
         Response resp = redirect(location);
-        resp.addHeader("Set-Cookie", COOKIE_NAME + "=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0");
+        resp.addHeader("Set-Cookie", COOKIE_NAME + "=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0");
         return resp;
     }
 

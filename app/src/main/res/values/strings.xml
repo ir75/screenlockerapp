@@ -24,4 +24,246 @@
     <string name="new_web_password_label">New web password:</string>
     <string name="write_down_notice">Write this down. An email notice is also being sent to you.</string>
     <string name="done_button">Done</string>
+
+    <!-- Web admin panel strings below. Driven by the same lock-screen
+         language setting (SettingsStore.getLockLanguage()), not the device
+         locale, see Localization.java. Shown in the parent's browser, not
+         on the tablet's own screen. -->
+
+    <string-array name="day_names">
+        <item>Sunday</item>
+        <item>Monday</item>
+        <item>Tuesday</item>
+        <item>Wednesday</item>
+        <item>Thursday</item>
+        <item>Friday</item>
+        <item>Saturday</item>
+    </string-array>
+
+    <!-- Per-language "standard" templates (quick lock + schedule lock), 2
+         each. A parent's custom typed-in templates are never touched; only
+         values matching one of these (by position) get swapped to the same
+         position in the new language when the lock-screen language changes. -->
+    <string-array name="quick_lock_standard_templates">
+        <item>Time to sleep</item>
+        <item>Homework time</item>
+    </string-array>
+    <string-array name="schedule_lock_standard_templates">
+        <item>Screen is locked</item>
+        <item>Come back later</item>
+    </string-array>
+
+    <string name="web_title_setup">Screen Locker — Setup</string>
+    <string name="web_title_login">Screen Locker — Login</string>
+    <string name="web_title_forgot_password">Screen Locker — Forgot password</string>
+    <string name="web_title_dashboard">Screen Locker — Dashboard</string>
+    <string name="web_title_schedule">Screen Locker — Schedule</string>
+    <string name="web_title_web_disabled">Screen Locker — Web server disabled</string>
+    <string name="web_title_test_email">Screen Locker — Test email</string>
+
+    <string name="web_setup_heading">First-time setup</string>
+    <string name="web_setup_subtitle">Set the password for this web admin panel.</string>
+    <string name="web_setup_code_label">Setup code (shown on the tablet\'s own screen)</string>
+    <string name="web_password_label">Password</string>
+    <string name="web_confirm_password_label">Confirm password</string>
+    <string name="web_lock_language_label">Lock screen language</string>
+    <string name="web_child_age_label">Child\'s age</string>
+    <string name="web_child_age_hint">Sets the difficulty of the multiplication challenge used for on-device recovery/admin access (spec 4.3).</string>
+    <string name="web_recovery_optional_hint">Optional but recommended — lets you recover a forgotten password and get alerted about lockouts.</string>
+    <string name="web_recovery_email_label">Recovery email (where alerts go)</string>
+    <string name="web_resend_key_label">Resend API key</string>
+    <string name="web_finish_setup_button">Finish setup</string>
+
+    <string name="web_email_howto_summary">How do I set this up? (and is it safe?)</string>
+    <string name="web_email_howto_step1">Sign up at %1$s with the email address above — free, no credit card.</string>
+    <string name="web_email_howto_step2">Go to %1$s → Create API Key. For %2$s, pick %3$s (not %4$s) — this is what makes the key genuinely send-only.</string>
+    <string name="web_email_howto_step3">Paste the key (starts with %1$s) below.</string>
+    <string name="web_email_howto_p1">No domain or DNS setup needed — mail goes out from Resend\'s shared test sender, which can only deliver to the address you signed up with. Since this app always emails you and only you, that restriction doesn\'t cost anything here.</string>
+    <string name="web_email_howto_p2">%1$s unlike a Gmail app password (which authenticates at the protocol level and could also read mail via IMAP), a Resend key scoped to \"Sending access\" has nothing to read — there\'s no mailbox behind it, only an outbound API. If it leaks, the worst case is someone sending email as this app; they still cannot read anything.</string>
+    <string name="web_email_howto_p2_strong">Why this is actually send-only:</string>
+    <string name="web_email_howto_p3">Revoke the key any time from Resend\'s dashboard — this app just stops being able to send until you set a new one (it queues and retries, nothing breaks).</string>
+
+    <string name="web_forgot_password_heading">Forgot password</string>
+    <string name="web_email_code_button">Email me a 4-digit code</string>
+    <string name="web_token_or_secret_label">4-digit code, or your secret recovery password</string>
+    <string name="web_new_password_label">New password</string>
+    <string name="web_confirm_new_password_label">Confirm new password</string>
+    <string name="web_reset_password_button">Reset password</string>
+    <string name="web_back_to_login">← Back to login</string>
+
+    <string name="web_login_button">Log in</string>
+    <string name="web_forgot_password_link">Forgot password?</string>
+
+    <string name="web_server_disabled_heading">Web server disabled</string>
+    <string name="web_server_disabled_body">This web admin panel is now off. Re-enable it from the device itself (Admin panel).</string>
+
+    <string name="web_test_email_heading">Test email</string>
+    <string name="web_back_to_dashboard">← Back to dashboard</string>
+
+    <string name="web_version_label">Version %1$s</string>
+    <string name="web_restrictions_active">Restrictions: active</string>
+    <string name="web_restrictions_disabled">Restrictions: all DISABLED</string>
+    <string name="web_currently_locked">Currently locked: %1$s</string>
+    <string name="web_yes">yes</string>
+    <string name="web_no">no</string>
+    <string name="web_bonus_until">Bonus time until %1$s</string>
+    <string name="web_no_bonus_active">No bonus time active</string>
+    <string name="web_quick_lock_none">No quick lock active</string>
+    <string name="web_quick_lock_until">Quick lock until %1$s</string>
+    <string name="web_quick_lock_until_next">Quick lock active (until next scheduled time)</string>
+    <string name="web_log_out_button">Log out</string>
+
+    <string name="web_schedule_heading">Schedule</string>
+    <string name="web_edit_schedule_button">Edit schedule</string>
+    <string name="web_schedule_no_restricted">No restricted days set — screen is always available.</string>
+    <string name="web_schedule_message_label">Message shown on the lock screen when locked by schedule</string>
+    <string name="web_pick_saved_template">Or pick a saved template</string>
+    <string name="web_saved_templates_placeholder">-- saved templates --</string>
+    <string name="web_save_message_button">Save message</string>
+    <string name="web_edit_saved_templates">Edit saved templates</string>
+    <string name="web_one_per_line">One per line</string>
+    <string name="web_save_templates_button">Save templates</string>
+    <string name="web_standard_templates_group">Standard</string>
+    <string name="web_custom_templates_group">Custom</string>
+
+    <string name="web_bonus_heading">Bonus time</string>
+    <string name="web_bonus_extra_minutes_label">Extra minutes (one-off, doesn\'t change the schedule)</string>
+    <string name="web_grant_bonus_button">Grant bonus time</string>
+    <string name="web_cancel_bonus_button">Cancel bonus time</string>
+    <string name="web_bonus_status_prefix">Bonus time: </string>
+    <string name="web_bonus_status_suffix"> remaining</string>
+    <string name="web_bonus_badge_prefix">Bonus: </string>
+
+    <string name="web_quicklock_heading">Quick lock</string>
+    <string name="web_quicklock_message_label">Message shown on the lock screen</string>
+    <string name="web_quicklock_duration_label">Duration</string>
+    <string name="web_quicklock_duration_until">Until schedule unlock or manual unlock</string>
+    <string name="web_quicklock_duration_minutes_option">%1$d minutes</string>
+    <string name="web_quicklock_duration_custom_option">Custom…</string>
+    <string name="web_quicklock_duration_custom_label">Custom duration in minutes</string>
+    <string name="web_lock_now_button">Lock now</string>
+    <string name="web_unlock_button">Unlock</string>
+
+    <string name="web_appearance_heading">Lock screen appearance</string>
+    <string name="web_bg_color_label">Background color</string>
+    <string name="web_text_color_label">Text color</string>
+    <string name="web_font_label">Font</string>
+    <string name="web_save_appearance_button">Save appearance</string>
+    <string-array name="font_labels">
+        <item>Default</item>
+        <item>Sans</item>
+        <item>Serif</item>
+        <item>Monospace</item>
+    </string-array>
+
+    <string name="web_math_difficulty_heading">Recovery math difficulty</string>
+    <string name="web_save_button">Save</string>
+
+    <string name="web_lock_language_heading">Lock screen language</string>
+    <string name="web_save_language_button">Save language</string>
+    <string-array name="language_labels">
+        <item>Russian</item>
+        <item>English</item>
+        <item>Portuguese</item>
+    </string-array>
+
+    <string name="web_recovery_email_heading">Recovery email</string>
+    <string name="web_recovery_email_set">Currently set to %1$s. Save new details below to change it.</string>
+    <string name="web_recovery_email_not_set">Not set up yet — lets you recover a forgotten password and get alerted about lockouts.</string>
+    <string name="web_send_test_email_button">Send test email</string>
+
+    <string name="web_handoff_heading">Hand off to someone else</string>
+    <string name="web_handoff_desc">Disables all restrictions until you turn this back on.</string>
+    <string name="web_reenable_button">Re-enable restrictions</string>
+    <string name="web_disable_everything_button">Disable everything</string>
+
+    <string name="web_untrusted_heading">Untrusted network</string>
+    <string name="web_untrusted_desc">Turns off this web panel entirely. Restrictions/schedule keep running — only the network admin access is removed. Re-enable from the tablet\'s own Admin panel (there is no remote way back on).</string>
+    <string name="web_disable_webpanel_confirm">Turn off the web panel? You will need the tablet itself to turn it back on.</string>
+    <string name="web_disable_webpanel_button">Disable web panel</string>
+
+    <string name="web_mdns_heading">Easier address (mDNS)</string>
+    <string name="web_mdns_desc">Reach this panel by name instead of typing the IP address — e.g. %1$s — from any device on the same network. Off by default.</string>
+    <string name="web_mdns_disable_button">Disable easier address</string>
+    <string name="web_mdns_enable_button">Enable easier address</string>
+    <string name="web_mdns_name_label">Name</string>
+    <string name="web_save_name_button">Save name</string>
+    <string name="web_mdns_reachable">Currently reachable at %1$s</string>
+    <string name="web_mdns_starting">Starting…</string>
+
+    <string name="web_ota_heading">App updates (developer)</string>
+    <string name="web_ota_desc">Push a bugfix build without taking the tablet away from your kid. Off by default. Even when on, pushing a build needs this login session %1$s a fresh one-time token sent to your recovery email — a leaked password alone isn\'t enough.</string>
+    <string name="web_ota_and_em">and</string>
+    <string name="web_ota_disable_button">Disable OTA updates</string>
+    <string name="web_ota_enable_button">Enable OTA updates</string>
+    <string name="web_ota_disabled_status">OTA updates: disabled</string>
+    <string name="web_ota_staged_status">A build is staged (%1$d KB) — ready to install.</string>
+    <string name="web_ota_token_emailed_status">Token emailed — valid until %1$s</string>
+    <string name="web_ota_none_status">No build staged, no pending token.</string>
+    <string name="web_email_update_token_button">Email me an update token</string>
+    <string name="web_setup_recovery_email_first">Set up a recovery email above first.</string>
+    <string name="web_install_staged_confirm">Trigger the install prompt on the tablet now?</string>
+    <string name="web_install_staged_button">Install staged build now</string>
+    <string name="web_ota_howto_summary">How do I push a build?</string>
+    <string name="web_ota_howto_step1">Click \"Email me an update token\" above and check your email.</string>
+    <string name="web_ota_howto_step2">From a machine logged into this dashboard (so you have the session cookie), run:</string>
+    <string name="web_ota_howto_step3">Check the SHA-256 printed back matches your local build.</string>
+    <string name="web_ota_howto_step4">Click \"Install staged build now\" — the install prompt appears on the tablet; one tap there finishes it (Android requires that regardless of how the file got there).</string>
+    <string name="web_ota_howto_mdns_note">The curl command uses the IP directly for reliability — but you can still just browse to %1$s from anywhere else on the network.</string>
+
+    <string name="web_danger_heading">Danger zone</string>
+    <string name="web_danger_desc">Wipes every setting this app has stored — password, schedule, templates, appearance, recovery email, everything — and returns to first-time setup. Device Admin and overlay permissions are not affected.</string>
+    <string name="web_factory_reset_confirm">Wipe all Screen Locker settings and start over? This cannot be undone.</string>
+    <string name="web_factory_reset_button">Factory reset</string>
+
+    <string name="web_schedule_page_heading">Allowed time per day</string>
+    <string name="web_schedule_page_desc">Unchecked days have no restriction (screen always available). Outside the checked window, the tablet locks automatically.</string>
+    <string name="web_save_schedule_button">Save schedule</string>
+    <string name="web_schedule_saved">Schedule saved.</string>
+    <string name="web_schedule_day_time_error">%1$s: enter both times as HH:MM.</string>
+    <string name="web_schedule_day_order_error">%1$s: end time must be after start time (no overnight windows in this version).</string>
+
+    <string name="web_disconnected_badge">Disconnected — tablet unreachable</string>
+    <string name="web_locked_outside_schedule">Locked outside schedule</string>
+    <string name="web_unlocked_outside_schedule">Unlocked outside schedule</string>
+
+    <!-- AdminHandlers error/status messages -->
+    <string name="err_setup_code_wrong_retry">Too many wrong setup codes. Try again in %1$ds.</string>
+    <string name="err_setup_code_locked">Too many wrong setup codes. Locked for %1$d minutes.</string>
+    <string name="err_setup_code_wrong">Wrong setup code — check the tablet\'s own screen.</string>
+    <string name="err_password_too_short">Password must be at least 4 characters.</string>
+    <string name="err_passwords_mismatch">Passwords do not match.</string>
+    <string name="err_login_locked_retry">Too many failed attempts. Try again in %1$ds.</string>
+    <string name="err_login_locked">Too many failed attempts. Locked for %1$d minutes.</string>
+    <string name="err_wrong_password">Wrong password (%1$d/%2$d attempts).</string>
+    <string name="err_email_not_configured">Email isn\'t configured for this tablet — ask whoever set it up, or use the on-device recovery (gear icon on the lock screen).</string>
+    <string name="err_wait_before_resend">Please wait %1$ds before requesting another code.</string>
+    <string name="msg_code_sent">Code sent — check your email. It expires in %1$d minutes.</string>
+    <string name="err_new_password_too_short">New password must be at least 4 characters.</string>
+    <string name="err_too_many_wrong_codes">Too many wrong codes — request a new one.</string>
+    <string name="err_code_wrong_or_expired">That code/password is wrong or expired.</string>
+    <string name="err_email_test_missing">Enter a recovery email and a Resend API key above (or save them first), then try again.</string>
+    <string name="msg_test_email_sent">Test email sent to %1$s — check your inbox.</string>
+    <string name="err_test_email_failed">Failed to send: %1$s</string>
+
+    <!-- EmailSender subjects/bodies -->
+    <string name="email_secret_subject">Your secret recovery password</string>
+    <string name="email_secret_body">Save this somewhere safe. If you ever forget the web admin password and can\'t receive a 4-digit code by email, enter this on the login page\'s \"Forgot password\" form instead:\n\n%1$s\n\nIt is single-use — a new one is generated and emailed each time you use it.</string>
+    <string name="email_lockout_subject">Suspicious login attempts on the web admin panel</string>
+    <string name="email_lockout_body">%1$d wrong password attempts in a row were just made on the Screen Locker web admin panel. Login is now locked for %2$d minutes.\n\nIf this wasn\'t you, someone on your home network may be trying to guess the password.</string>
+    <string name="email_code_subject">Your recovery code</string>
+    <string name="email_code_body">Your 4-digit code to reset the web admin password is:\n\n%1$s\n\nIt expires in %2$d minutes and allows %3$d attempts.</string>
+    <string name="email_password_reset_subject">Web admin password was reset</string>
+    <string name="email_password_reset_body">The web admin password was just reset via the \"Forgot password\" page, using %1$s.</string>
+    <string name="email_via_secret">your secret recovery password</string>
+    <string name="email_via_code">a 4-digit email code</string>
+    <string name="email_update_token_subject">Your one-time app-update token</string>
+    <string name="email_update_token_body">Your one-time token to push a new app build to the tablet is:\n\n%1$s\n\nIt expires in %2$d minutes and works once. Steps to push and install a build:\n\n1. Make sure cookies.txt holds a logged-in session (curl -c cookies.txt -X POST http://%3$s/login --data-urlencode \"password=...\").\n2. Upload the build:\n   %4$s\n3. Check the SHA-256 printed back matches your local build.\n4. On the dashboard, click \"Install staged build now\" — then confirm the one install prompt that appears on the tablet itself.\n%5$s\nIf you didn\'t request this, disable OTA updates from the dashboard and change the admin password.</string>
+    <string name="email_update_token_mdns_note">\n(Browser-only shortcut: the dashboard is also reachable at http://%1$s — the curl command above still uses the IP directly, for reliability.)\n</string>
+    <string name="email_build_uploaded_subject">New app build uploaded</string>
+    <string name="email_build_uploaded_body">A new app build (%1$d bytes, SHA-256 %2$s) was uploaded to the tablet and is staged for install. If this wasn\'t you, disable OTA updates immediately from the dashboard and change the admin password.</string>
+    <string name="email_install_triggered_subject">App update install triggered</string>
+    <string name="email_install_triggered_body">The install prompt for the staged app build was just triggered on the tablet.</string>
+    <string name="email_test_subject">Test email</string>
+    <string name="email_test_body">This is a test email from the Screen Locker web admin panel\'s \"Send test email\" button. If you got this, your recovery email and Resend API key are both working correctly.</string>
 </resources>

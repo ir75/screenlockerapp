@@ -22,6 +22,11 @@ public class SettingsStoreTest {
     public void setUp() {
         Context context = RuntimeEnvironment.getApplication();
         store = new SettingsStore(context);
+        // Defaults below are language-dependent (the "standard" template
+        // array for the current lock language, see AdminHandlers'
+        // migrateStandardTemplates) — pin English explicitly so these
+        // assertions don't depend on SettingsStore's own default language.
+        store.setLockLanguage("en");
     }
 
     @Test
@@ -51,5 +56,26 @@ public class SettingsStoreTest {
     public void scheduleLockTemplates_dropsBlankLines() {
         store.setScheduleLockTemplates(Arrays.asList("Real template", ""));
         assertEquals(Arrays.asList("Real template"), store.getScheduleLockTemplates());
+    }
+
+    @Test
+    public void quickLockText_hasASensibleDefault() {
+        assertEquals("Time to sleep", store.getQuickLockText());
+    }
+
+    @Test
+    public void quickLockTemplates_hasASensibleDefault() {
+        assertEquals(Arrays.asList("Time to sleep", "Homework time"), store.getQuickLockTemplates());
+    }
+
+    @Test
+    public void untouchedDefaults_followTheCurrentLockLanguage() {
+        store.setLockLanguage("ru");
+        assertEquals("Пора спать", store.getQuickLockText());
+        assertEquals("Экран заблокирован", store.getScheduleLockText());
+
+        store.setLockLanguage("pt");
+        assertEquals("Hora de dormir", store.getQuickLockText());
+        assertEquals("A tela está bloqueada", store.getScheduleLockText());
     }
 }

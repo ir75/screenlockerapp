@@ -12,4 +12,235 @@
     <string name="new_web_password_label">Nova senha da web:</string>
     <string name="write_down_notice">Anote isso. Um aviso também será enviado por e-mail.</string>
     <string name="done_button">Concluído</string>
+
+    <string-array name="day_names">
+        <item>Domingo</item>
+        <item>Segunda-feira</item>
+        <item>Terça-feira</item>
+        <item>Quarta-feira</item>
+        <item>Quinta-feira</item>
+        <item>Sexta-feira</item>
+        <item>Sábado</item>
+    </string-array>
+
+    <string-array name="quick_lock_standard_templates">
+        <item>Hora de dormir</item>
+        <item>Hora de estudar</item>
+    </string-array>
+    <string-array name="schedule_lock_standard_templates">
+        <item>A tela está bloqueada</item>
+        <item>Volte mais tarde</item>
+    </string-array>
+
+    <string name="web_title_setup">Screen Locker — Configuração</string>
+    <string name="web_title_login">Screen Locker — Login</string>
+    <string name="web_title_forgot_password">Screen Locker — Esqueci a senha</string>
+    <string name="web_title_dashboard">Screen Locker — Painel</string>
+    <string name="web_title_schedule">Screen Locker — Horário</string>
+    <string name="web_title_web_disabled">Screen Locker — Servidor web desativado</string>
+    <string name="web_title_test_email">Screen Locker — Testar e-mail</string>
+
+    <string name="web_setup_heading">Configuração inicial</string>
+    <string name="web_setup_subtitle">Defina a senha deste painel de administração web.</string>
+    <string name="web_setup_code_label">Código de configuração (exibido na tela do próprio tablet)</string>
+    <string name="web_password_label">Senha</string>
+    <string name="web_confirm_password_label">Confirmar senha</string>
+    <string name="web_lock_language_label">Idioma da tela de bloqueio</string>
+    <string name="web_child_age_label">Idade da criança</string>
+    <string name="web_child_age_hint">Define a dificuldade do desafio de multiplicação usado para recuperação/acesso admin no próprio tablet (spec 4.3).</string>
+    <string name="web_recovery_optional_hint">Opcional, mas recomendado — permite recuperar uma senha esquecida e ser avisado sobre bloqueios.</string>
+    <string name="web_recovery_email_label">E-mail de recuperação (para onde vão os avisos)</string>
+    <string name="web_resend_key_label">Chave da API Resend</string>
+    <string name="web_finish_setup_button">Concluir configuração</string>
+
+    <string name="web_email_howto_summary">Como configuro isso? (e isso é seguro?)</string>
+    <string name="web_email_howto_step1">Cadastre-se em %1$s com o e-mail acima — grátis, sem cartão de crédito.</string>
+    <string name="web_email_howto_step2">Vá em %1$s → Create API Key. Em %2$s, escolha %3$s (não %4$s) — é isso que torna a chave realmente só-para-envio.</string>
+    <string name="web_email_howto_step3">Cole a chave (começa com %1$s) abaixo.</string>
+    <string name="web_email_howto_p1">Não é preciso configurar domínio ou DNS — o e-mail sai pelo remetente de teste compartilhado da Resend, que só pode entregar ao endereço com o qual você se cadastrou. Como este app sempre envia só para você mesmo, essa restrição não custa nada aqui.</string>
+    <string name="web_email_howto_p2">%1$s diferente de uma senha de aplicativo do Gmail (que autentica no nível do protocolo e também permite ler e-mails via IMAP), uma chave Resend com permissão \"Sending access\" não tem nada para ler — não há caixa de entrada por trás dela, só uma API de envio. Se vazar, o pior caso é alguém enviar e-mail como este app; ainda assim não conseguem ler nada.</string>
+    <string name="web_email_howto_p2_strong">Por que isso é realmente só-para-envio:</string>
+    <string name="web_email_howto_p3">Revogue a chave a qualquer momento no painel da Resend — o app simplesmente para de conseguir enviar até você definir uma nova (as mensagens ficam na fila e são reenviadas, nada quebra).</string>
+
+    <string name="web_forgot_password_heading">Esqueci a senha</string>
+    <string name="web_email_code_button">Enviar código de 4 dígitos por e-mail</string>
+    <string name="web_token_or_secret_label">Código de 4 dígitos, ou sua senha secreta de recuperação</string>
+    <string name="web_new_password_label">Nova senha</string>
+    <string name="web_confirm_new_password_label">Confirmar nova senha</string>
+    <string name="web_reset_password_button">Redefinir senha</string>
+    <string name="web_back_to_login">← Voltar ao login</string>
+
+    <string name="web_login_button">Entrar</string>
+    <string name="web_forgot_password_link">Esqueceu a senha?</string>
+
+    <string name="web_server_disabled_heading">Servidor web desativado</string>
+    <string name="web_server_disabled_body">Este painel de administração web está desativado agora. Reative-o no próprio dispositivo (Painel admin).</string>
+
+    <string name="web_test_email_heading">Testar e-mail</string>
+    <string name="web_back_to_dashboard">← Voltar ao painel</string>
+
+    <string name="web_version_label">Versão %1$s</string>
+    <string name="web_restrictions_active">Restrições: ativas</string>
+    <string name="web_restrictions_disabled">Restrições: TODAS DESATIVADAS</string>
+    <string name="web_currently_locked">Bloqueado agora: %1$s</string>
+    <string name="web_yes">sim</string>
+    <string name="web_no">não</string>
+    <string name="web_bonus_until">Tempo bônus até %1$s</string>
+    <string name="web_no_bonus_active">Nenhum tempo bônus ativo</string>
+    <string name="web_quick_lock_none">Nenhum bloqueio rápido ativo</string>
+    <string name="web_quick_lock_until">Bloqueio rápido até %1$s</string>
+    <string name="web_quick_lock_until_next">Bloqueio rápido ativo (até o próximo horário programado)</string>
+    <string name="web_log_out_button">Sair</string>
+
+    <string name="web_schedule_heading">Horário</string>
+    <string name="web_edit_schedule_button">Editar horário</string>
+    <string name="web_schedule_no_restricted">Nenhum dia restrito definido — a tela está sempre disponível.</string>
+    <string name="web_schedule_message_label">Mensagem exibida na tela de bloqueio quando bloqueado pelo horário</string>
+    <string name="web_pick_saved_template">Ou escolha um modelo salvo</string>
+    <string name="web_saved_templates_placeholder">-- modelos salvos --</string>
+    <string name="web_save_message_button">Salvar mensagem</string>
+    <string name="web_edit_saved_templates">Editar modelos salvos</string>
+    <string name="web_one_per_line">Um por linha</string>
+    <string name="web_save_templates_button">Salvar modelos</string>
+    <string name="web_standard_templates_group">Padrão</string>
+    <string name="web_custom_templates_group">Personalizados</string>
+
+    <string name="web_bonus_heading">Tempo bônus</string>
+    <string name="web_bonus_extra_minutes_label">Minutos extras (pontual, não altera o horário)</string>
+    <string name="web_grant_bonus_button">Conceder tempo bônus</string>
+    <string name="web_cancel_bonus_button">Cancelar tempo bônus</string>
+    <string name="web_bonus_status_prefix">Tempo bônus: faltam </string>
+    <string name="web_bonus_status_suffix"></string>
+    <string name="web_bonus_badge_prefix">Bônus: </string>
+
+    <string name="web_quicklock_heading">Bloqueio rápido</string>
+    <string name="web_quicklock_message_label">Mensagem exibida na tela de bloqueio</string>
+    <string name="web_quicklock_duration_label">Duração</string>
+    <string name="web_quicklock_duration_until">Até o desbloqueio pela programação ou manual</string>
+    <string name="web_quicklock_duration_minutes_option">%1$d minutos</string>
+    <string name="web_quicklock_duration_custom_option">Personalizado…</string>
+    <string name="web_quicklock_duration_custom_label">Duração personalizada em minutos</string>
+    <string name="web_lock_now_button">Bloquear agora</string>
+    <string name="web_unlock_button">Desbloquear</string>
+
+    <string name="web_appearance_heading">Aparência da tela de bloqueio</string>
+    <string name="web_bg_color_label">Cor de fundo</string>
+    <string name="web_text_color_label">Cor do texto</string>
+    <string name="web_font_label">Fonte</string>
+    <string name="web_save_appearance_button">Salvar aparência</string>
+    <string-array name="font_labels">
+        <item>Padrão</item>
+        <item>Sem serifa</item>
+        <item>Serifada</item>
+        <item>Monoespaçada</item>
+    </string-array>
+
+    <string name="web_math_difficulty_heading">Dificuldade do cálculo de recuperação</string>
+    <string name="web_save_button">Salvar</string>
+
+    <string name="web_lock_language_heading">Idioma da tela de bloqueio</string>
+    <string name="web_save_language_button">Salvar idioma</string>
+    <string-array name="language_labels">
+        <item>Russo</item>
+        <item>Inglês</item>
+        <item>Português</item>
+    </string-array>
+
+    <string name="web_recovery_email_heading">E-mail de recuperação</string>
+    <string name="web_recovery_email_set">Atualmente definido como %1$s. Salve novos dados abaixo para alterá-lo.</string>
+    <string name="web_recovery_email_not_set">Ainda não configurado — permite recuperar uma senha esquecida e ser avisado sobre bloqueios.</string>
+    <string name="web_send_test_email_button">Enviar e-mail de teste</string>
+
+    <string name="web_handoff_heading">Entregar para outra pessoa</string>
+    <string name="web_handoff_desc">Desativa todas as restrições até você reativá-las.</string>
+    <string name="web_reenable_button">Reativar restrições</string>
+    <string name="web_disable_everything_button">Desativar tudo</string>
+
+    <string name="web_untrusted_heading">Rede não confiável</string>
+    <string name="web_untrusted_desc">Desativa este painel web por completo. As restrições/horário continuam funcionando — só o acesso admin pela rede é removido. Reative pelo Painel admin no próprio tablet (não há como reativar remotamente).</string>
+    <string name="web_disable_webpanel_confirm">Desativar o painel web? Você vai precisar do próprio tablet para reativá-lo.</string>
+    <string name="web_disable_webpanel_button">Desativar painel web</string>
+
+    <string name="web_mdns_heading">Endereço facilitado (mDNS)</string>
+    <string name="web_mdns_desc">Acesse este painel pelo nome em vez de digitar o endereço IP — por exemplo, %1$s — de qualquer dispositivo na mesma rede. Desativado por padrão.</string>
+    <string name="web_mdns_disable_button">Desativar endereço facilitado</string>
+    <string name="web_mdns_enable_button">Ativar endereço facilitado</string>
+    <string name="web_mdns_name_label">Nome</string>
+    <string name="web_save_name_button">Salvar nome</string>
+    <string name="web_mdns_reachable">Atualmente acessível em %1$s</string>
+    <string name="web_mdns_starting">Iniciando…</string>
+
+    <string name="web_ota_heading">Atualizações do app (desenvolvedor)</string>
+    <string name="web_ota_desc">Envie uma correção sem precisar tirar o tablet da criança. Desativado por padrão. Mesmo ativado, enviar uma versão exige esta mesma sessão de login %1$s um token novo e único enviado ao seu e-mail de recuperação — só a senha vazada não basta.</string>
+    <string name="web_ota_and_em">e</string>
+    <string name="web_ota_disable_button">Desativar atualizações OTA</string>
+    <string name="web_ota_enable_button">Ativar atualizações OTA</string>
+    <string name="web_ota_disabled_status">Atualizações OTA: desativadas</string>
+    <string name="web_ota_staged_status">Uma versão está pronta (%1$d KB) — pronta para instalar.</string>
+    <string name="web_ota_token_emailed_status">Token enviado por e-mail — válido até %1$s</string>
+    <string name="web_ota_none_status">Nenhuma versão pronta, nenhum token pendente.</string>
+    <string name="web_email_update_token_button">Enviar token de atualização por e-mail</string>
+    <string name="web_setup_recovery_email_first">Configure um e-mail de recuperação acima primeiro.</string>
+    <string name="web_install_staged_confirm">Acionar o aviso de instalação no tablet agora?</string>
+    <string name="web_install_staged_button">Instalar versão pronta agora</string>
+    <string name="web_ota_howto_summary">Como envio uma versão?</string>
+    <string name="web_ota_howto_step1">Clique em \"Enviar token de atualização por e-mail\" acima e verifique seu e-mail.</string>
+    <string name="web_ota_howto_step2">De uma máquina conectada a este painel (para ter o cookie de sessão), execute:</string>
+    <string name="web_ota_howto_step3">Verifique se o SHA-256 exibido corresponde à sua versão local.</string>
+    <string name="web_ota_howto_step4">Clique em \"Instalar versão pronta agora\" — o aviso de instalação aparece no tablet; um toque ali conclui (o Android exige isso independentemente de como o arquivo chegou).</string>
+    <string name="web_ota_howto_mdns_note">O comando curl usa o IP diretamente por confiabilidade — mas você ainda pode simplesmente navegar até %1$s de qualquer outro lugar da rede.</string>
+
+    <string name="web_danger_heading">Zona de perigo</string>
+    <string name="web_danger_desc">Apaga todas as configurações salvas pelo app — senha, horário, modelos, aparência, e-mail de recuperação, tudo — e volta à configuração inicial. Device Admin e a permissão de sobreposição não são afetados.</string>
+    <string name="web_factory_reset_confirm">Apagar todas as configurações do Screen Locker e recomeçar? Isso não pode ser desfeito.</string>
+    <string name="web_factory_reset_button">Restaurar configurações de fábrica</string>
+
+    <string name="web_schedule_page_heading">Horário permitido por dia</string>
+    <string name="web_schedule_page_desc">Dias não marcados não têm restrição (tela sempre disponível). Fora do período marcado, o tablet bloqueia automaticamente.</string>
+    <string name="web_save_schedule_button">Salvar horário</string>
+    <string name="web_schedule_saved">Horário salvo.</string>
+    <string name="web_schedule_day_time_error">%1$s: informe os dois horários no formato HH:MM.</string>
+    <string name="web_schedule_day_order_error">%1$s: o horário final deve ser depois do inicial (sem períodos noturnos nesta versão).</string>
+
+    <string name="web_disconnected_badge">Desconectado — tablet inacessível</string>
+    <string name="web_locked_outside_schedule">Bloqueado fora do horário</string>
+    <string name="web_unlocked_outside_schedule">Desbloqueado fora do horário</string>
+
+    <string name="err_setup_code_wrong_retry">Muitos códigos de configuração errados. Tente novamente em %1$ds.</string>
+    <string name="err_setup_code_locked">Muitos códigos de configuração errados. Bloqueado por %1$d minutos.</string>
+    <string name="err_setup_code_wrong">Código de configuração incorreto — verifique na tela do próprio tablet.</string>
+    <string name="err_password_too_short">A senha deve ter pelo menos 4 caracteres.</string>
+    <string name="err_passwords_mismatch">As senhas não coincidem.</string>
+    <string name="err_login_locked_retry">Muitas tentativas falhas. Tente novamente em %1$ds.</string>
+    <string name="err_login_locked">Muitas tentativas falhas. Bloqueado por %1$d minutos.</string>
+    <string name="err_wrong_password">Senha incorreta (%1$d/%2$d tentativas).</string>
+    <string name="err_email_not_configured">O e-mail não está configurado para este tablet — pergunte a quem o configurou, ou use a recuperação no próprio dispositivo (ícone de engrenagem na tela de bloqueio).</string>
+    <string name="err_wait_before_resend">Aguarde %1$ds antes de pedir outro código.</string>
+    <string name="msg_code_sent">Código enviado — verifique seu e-mail. Expira em %1$d minutos.</string>
+    <string name="err_new_password_too_short">A nova senha deve ter pelo menos 4 caracteres.</string>
+    <string name="err_too_many_wrong_codes">Muitos códigos errados — solicite um novo.</string>
+    <string name="err_code_wrong_or_expired">Esse código/senha está errado ou expirou.</string>
+    <string name="err_email_test_missing">Informe um e-mail de recuperação e uma chave da API Resend acima (ou salve-os primeiro) e tente novamente.</string>
+    <string name="msg_test_email_sent">E-mail de teste enviado para %1$s — verifique sua caixa de entrada.</string>
+    <string name="err_test_email_failed">Falha ao enviar: %1$s</string>
+
+    <string name="email_secret_subject">Sua senha secreta de recuperação</string>
+    <string name="email_secret_body">Guarde isso em um lugar seguro. Se você esquecer a senha da web e não conseguir receber um código de 4 dígitos por e-mail, use isto no formulário \"Esqueci a senha\" da página de login:\n\n%1$s\n\nÉ de uso único — um novo é gerado e enviado toda vez que você o usar.</string>
+    <string name="email_lockout_subject">Tentativas de login suspeitas no painel web</string>
+    <string name="email_lockout_body">%1$d tentativas seguidas de senha incorreta foram feitas no painel de administração web do Screen Locker. O login está bloqueado agora por %2$d minutos.\n\nSe não foi você, alguém na sua rede doméstica pode estar tentando adivinhar a senha.</string>
+    <string name="email_code_subject">Seu código de recuperação</string>
+    <string name="email_code_body">Seu código de 4 dígitos para redefinir a senha do painel web é:\n\n%1$s\n\nExpira em %2$d minutos e permite %3$d tentativas.</string>
+    <string name="email_password_reset_subject">A senha do painel web foi redefinida</string>
+    <string name="email_password_reset_body">A senha do painel web foi redefinida agora pela página \"Esqueci a senha\", usando %1$s.</string>
+    <string name="email_via_secret">sua senha secreta de recuperação</string>
+    <string name="email_via_code">um código de 4 dígitos por e-mail</string>
+    <string name="email_update_token_subject">Seu token único de atualização do app</string>
+    <string name="email_update_token_body">Seu token único para enviar uma nova versão do app ao tablet é:\n\n%1$s\n\nExpira em %2$d minutos e funciona uma única vez. Passos para enviar e instalar uma versão:\n\n1. Garanta que cookies.txt tenha uma sessão logada (curl -c cookies.txt -X POST http://%3$s/login --data-urlencode \"password=...\").\n2. Envie a versão:\n   %4$s\n3. Verifique se o SHA-256 exibido corresponde à sua versão local.\n4. No painel, clique em \"Instalar versão pronta agora\" — depois confirme o único aviso de instalação que aparece no próprio tablet.\n%5$s\nSe você não solicitou isso, desative as atualizações OTA no painel e troque a senha do administrador.</string>
+    <string name="email_update_token_mdns_note">\n(Atalho só para navegador: o painel também está acessível em http://%1$s — o comando curl acima continua usando o IP diretamente, por confiabilidade.)\n</string>
+    <string name="email_build_uploaded_subject">Nova versão do app enviada</string>
+    <string name="email_build_uploaded_body">Uma nova versão do app (%1$d bytes, SHA-256 %2$s) foi enviada ao tablet e está pronta para instalar. Se não foi você, desative as atualizações OTA imediatamente no painel e troque a senha do administrador.</string>
+    <string name="email_install_triggered_subject">Instalação de atualização acionada</string>
+    <string name="email_install_triggered_body">O aviso de instalação da versão pronta foi acionado agora no tablet.</string>
+    <string name="email_test_subject">E-mail de teste</string>
+    <string name="email_test_body">Este é um e-mail de teste do botão \"Enviar e-mail de teste\" do painel web do Screen Locker. Se você recebeu isto, seu e-mail de recuperação e a chave da API Resend estão funcionando corretamente.</string>
 </resources>

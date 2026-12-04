@@ -92,7 +92,7 @@ public class AdminActivity extends Activity {
         Button unlock = new Button(this);
         unlock.setText("Unlock");
         unlock.setOnClickListener(v -> {
-            LockController.unlock(this);
+            LockController.unlockOverridingSchedule(this);
             ScheduleEnforcer.enforceNow(this);
             refreshStatus();
         });

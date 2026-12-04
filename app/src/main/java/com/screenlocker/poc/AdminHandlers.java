@@ -55,6 +55,10 @@ class AdminHandlers {
         this.templates = templates;
     }
 
+    private String tr(int resId, Object... args) {
+        return Localization.tr(context, resId, args);
+    }
+
     // ---- Setup (first run) ----
 
     Response handleSetup(Map<String, String> params) {
@@ -63,7 +67,7 @@ class AdminHandlers {
             long lockoutUntil = store.getLockoutUntil();
             if (now < lockoutUntil) {
                 long remainingSec = (lockoutUntil - now) / 1000;
-                return AdminWebServer.page(AdminTemplates.setupPageHtml("Too many wrong setup codes. Try again in " + remainingSec + "s."));
+                return AdminWebServer.page(templates.setupPageHtml(tr(R.string.err_setup_code_wrong_retry, remainingSec)));
             }
 
             String expectedCode = store.getSetupCode();
@@ -78,10 +82,10 @@ class AdminHandlers {
                     store.setLockout(now + durationMs, stage);
                     store.setFailedAttempts(0);
                     Log.w(TAG, "Setup-code LOCKOUT stage=" + stage + " duration=" + (durationMs / 60000) + "min");
-                    return AdminWebServer.page(AdminTemplates.setupPageHtml("Too many wrong setup codes. Locked for " + (durationMs / 60000) + " minutes."));
+                    return AdminWebServer.page(templates.setupPageHtml(tr(R.string.err_setup_code_locked, durationMs / 60000)));
                 }
                 store.setFailedAttempts(attempts);
-                return AdminWebServer.page(AdminTemplates.setupPageHtml("Wrong setup code — check the tablet's own screen."));
+                return AdminWebServer.page(templates.setupPageHtml(tr(R.string.err_setup_code_wrong)));
             }
             store.resetLockout();
         }
@@ -89,10 +93,10 @@ class AdminHandlers {
         String password = params.get("password");
         String confirm = params.get("confirm");
         if (password == null || password.length() < 4) {
-            return AdminWebServer.page(AdminTemplates.setupPageHtml("Password must be at least 4 characters."));
+            return AdminWebServer.page(templates.setupPageHtml(tr(R.string.err_password_too_short)));
         }
         if (!password.equals(confirm)) {
-            return AdminWebServer.page(AdminTemplates.setupPageHtml("Passwords do not match."));
+            return AdminWebServer.page(templates.setupPageHtml(tr(R.string.err_passwords_mismatch)));
         }
         String salt = PasswordUtil.randomSalt();
         store.setPassword(PasswordUtil.hash(password, salt), salt);
@@ -101,6 +105,10 @@ class AdminHandlers {
 
         String lang = params.get("lang");
         if (lang != null && (lang.equals("ru") || lang.equals("en") || lang.equals("pt"))) {
+            String oldLang = store.getLockLanguage();
+            if (!lang.equals(oldLang)) {
+                migrateStandardTemplates(oldLang, lang);
+            }
             store.setLockLanguage(lang);
         }
 
@@ -124,7 +132,7 @@ class AdminHandlers {
             long lockoutUntil = store.getLockoutUntil();
             if (now < lockoutUntil) {
                 long remainingSec = (lockoutUntil - now) / 1000;
-                return AdminWebServer.page(AdminTemplates.loginPageHtml("Too many failed attempts. Try again in " + remainingSec + "s."));
+                return AdminWebServer.page(templates.loginPageHtml(tr(R.string.err_login_locked_retry, remainingSec)));
             }
 
             String password = params.get("password");
@@ -136,7 +144,7 @@ class AdminHandlers {
                 String token = randomToken();
                 store.setSession(token, randomToken(), now);
                 Response resp = AdminWebServer.redirect("/");
-                resp.addHeader("Set-Cookie", AdminWebServer.COOKIE_NAME + "=" + token + "; Path=/; HttpOnly; SameSite=Strict");
+                resp.addHeader("Set-Cookie", AdminWebServer.COOKIE_NAME + "=" + token + "; Path=/; HttpOnly; SameSite=Lax");
                 return resp;
             }
 
@@ -147,18 +155,14 @@ class AdminHandlers {
                 store.setLockout(now + durationMs, stage);
                 store.setFailedAttempts(0);
                 Log.w(TAG, "LOCKOUT stage=" + stage + " duration=" + (durationMs / 60000) + "min");
-                EmailSender.sendAsync(context, "Suspicious login attempts on the web admin panel",
-                        MAX_ATTEMPTS_BEFORE_LOCKOUT + " wrong password attempts in a row were just made on the "
-                                + "Screen Locker web admin panel. Login is now locked for "
-                                + (durationMs / 60000) + " minutes.\n\n"
-                                + "If this wasn't you, someone on your home network may be trying to "
-                                + "guess the password.",
+                EmailSender.sendAsync(context, tr(R.string.email_lockout_subject),
+                        tr(R.string.email_lockout_body, MAX_ATTEMPTS_BEFORE_LOCKOUT, durationMs / 60000),
                         (success, error) -> Log.i(TAG, "Lockout email: "
                                 + (success ? "sent" : "failed (" + error + ")")));
-                return AdminWebServer.page(AdminTemplates.loginPageHtml("Too many failed attempts. Locked for " + (durationMs / 60000) + " minutes."));
+                return AdminWebServer.page(templates.loginPageHtml(tr(R.string.err_login_locked, durationMs / 60000)));
             }
             store.setFailedAttempts(attempts);
-            return AdminWebServer.page(AdminTemplates.loginPageHtml("Wrong password (" + attempts + "/" + MAX_ATTEMPTS_BEFORE_LOCKOUT + " attempts)."));
+            return AdminWebServer.page(templates.loginPageHtml(tr(R.string.err_wrong_password, attempts, MAX_ATTEMPTS_BEFORE_LOCKOUT)));
         }
     }
 
@@ -166,25 +170,21 @@ class AdminHandlers {
 
     Response handleRequestCode() {
         if (!store.isEmailConfigured()) {
-            return AdminWebServer.page(AdminTemplates.forgotPasswordHtml("Email isn't configured for this tablet — ask whoever "
-                    + "set it up, or use the on-device recovery (gear icon on the lock screen).", null));
+            return AdminWebServer.page(templates.forgotPasswordHtml(tr(R.string.err_email_not_configured), null));
         }
         long sinceLast = System.currentTimeMillis() - store.getEmailCodeLastSent();
         if (sinceLast < EMAIL_CODE_RESEND_COOLDOWN_MS) {
             long waitSec = (EMAIL_CODE_RESEND_COOLDOWN_MS - sinceLast) / 1000;
-            return AdminWebServer.page(AdminTemplates.forgotPasswordHtml("Please wait " + waitSec + "s before requesting another code.", null));
+            return AdminWebServer.page(templates.forgotPasswordHtml(tr(R.string.err_wait_before_resend, waitSec), null));
         }
         String code = String.format("%04d", new SecureRandom().nextInt(10000));
         store.setEmailCode(code, System.currentTimeMillis() + EMAIL_CODE_TTL_MS);
         long ttlMinutes = EMAIL_CODE_TTL_MS / 60_000L;
-        EmailSender.sendAsync(context, "Your recovery code",
-                "Your 4-digit code to reset the web admin password is:\n\n" + code
-                        + "\n\nIt expires in " + ttlMinutes + " minutes and allows "
-                        + MAX_EMAIL_CODE_ATTEMPTS + " attempts.",
+        EmailSender.sendAsync(context, tr(R.string.email_code_subject),
+                tr(R.string.email_code_body, code, ttlMinutes, MAX_EMAIL_CODE_ATTEMPTS),
                 (success, error) -> Log.i(TAG, "Recovery code email: "
                         + (success ? "sent" : "failed (" + error + ")")));
-        return AdminWebServer.page(AdminTemplates.forgotPasswordHtml(null,
-                "Code sent — check your email. It expires in " + ttlMinutes + " minutes."));
+        return AdminWebServer.page(templates.forgotPasswordHtml(null, tr(R.string.msg_code_sent, ttlMinutes)));
     }
 
     Response handleForgotPasswordReset(Map<String, String> params) {
@@ -193,10 +193,10 @@ class AdminHandlers {
         String confirm = params.get("confirm");
 
         if (newPassword == null || newPassword.length() < 4) {
-            return AdminWebServer.page(AdminTemplates.forgotPasswordHtml("New password must be at least 4 characters.", null));
+            return AdminWebServer.page(templates.forgotPasswordHtml(tr(R.string.err_new_password_too_short), null));
         }
         if (!newPassword.equals(confirm)) {
-            return AdminWebServer.page(AdminTemplates.forgotPasswordHtml("Passwords do not match.", null));
+            return AdminWebServer.page(templates.forgotPasswordHtml(tr(R.string.err_passwords_mismatch), null));
         }
 
         boolean viaSecret = store.hasSecretRecoveryPassword()
@@ -214,7 +214,7 @@ class AdminHandlers {
                         int attempts = store.getEmailCodeAttempts() + 1;
                         if (attempts >= MAX_EMAIL_CODE_ATTEMPTS) {
                             store.clearEmailCode();
-                            return AdminWebServer.page(AdminTemplates.forgotPasswordHtml("Too many wrong codes — request a new one.", null));
+                            return AdminWebServer.page(templates.forgotPasswordHtml(tr(R.string.err_too_many_wrong_codes), null));
                         }
                         store.setEmailCodeAttempts(attempts);
                     }
@@ -223,7 +223,7 @@ class AdminHandlers {
         }
 
         if (!viaSecret && !viaCode) {
-            return AdminWebServer.page(AdminTemplates.forgotPasswordHtml("That code/password is wrong or expired.", null));
+            return AdminWebServer.page(templates.forgotPasswordHtml(tr(R.string.err_code_wrong_or_expired), null));
         }
 
         String salt = PasswordUtil.randomSalt();
@@ -237,9 +237,9 @@ class AdminHandlers {
             // Single-use (spec 4.2): regenerate and re-send immediately.
             EmailSender.sendInitialSecretRecoveryPassword(context);
         }
-        EmailSender.sendAsync(context, "Web admin password was reset",
-                "The web admin password was just reset via the \"Forgot password\" page, using "
-                        + (viaSecret ? "your secret recovery password" : "a 4-digit email code") + ".",
+        EmailSender.sendAsync(context, tr(R.string.email_password_reset_subject),
+                tr(R.string.email_password_reset_body,
+                        viaSecret ? tr(R.string.email_via_secret) : tr(R.string.email_via_code)),
                 (success, error) -> Log.i(TAG, "Password reset confirmation email: "
                         + (success ? "sent" : "failed (" + error + ")")));
 
@@ -251,9 +251,12 @@ class AdminHandlers {
     Response handleQuickLock(Map<String, String> params) {
         String text = params.get("text");
         if (text == null || text.trim().isEmpty()) text = store.getQuickLockText();
+        String minutesParam = params.getOrDefault("minutes", "0").trim();
+        String rawMinutes = "custom".equals(minutesParam)
+                ? params.getOrDefault("minutes_custom", "0").trim() : minutesParam;
         int minutes = 0;
         try {
-            minutes = Integer.parseInt(params.getOrDefault("minutes", "0").trim());
+            minutes = Integer.parseInt(rawMinutes);
         } catch (NumberFormatException ignored) {
         }
         LockController.lockNow(context, text, minutes);
@@ -321,6 +324,10 @@ class AdminHandlers {
     Response handleLanguage(Map<String, String> params) {
         String lang = params.get("lang");
         if (lang != null && (lang.equals("ru") || lang.equals("en") || lang.equals("pt"))) {
+            String oldLang = store.getLockLanguage();
+            if (!lang.equals(oldLang)) {
+                migrateStandardTemplates(oldLang, lang);
+            }
             store.setLockLanguage(lang);
             Log.i(TAG, "Lock screen language changed to " + lang);
             // Re-render an already-visible lock screen with the new language
@@ -328,6 +335,46 @@ class AdminHandlers {
             ScheduleEnforcer.enforceNow(context);
         }
         return AdminWebServer.redirect("/");
+    }
+
+    /**
+     * On a language change, swap any quick-lock/schedule-lock text or saved
+     * template that matches one of the OLD language's "standard" built-in
+     * templates (by position) to the same position in the NEW language's
+     * set. A parent's own custom-typed templates (anything not matching)
+     * are left untouched. Without this, switching the lock-screen language
+     * would leave the quick-lock/schedule-lock text and template list in
+     * the old language, which is jarring since everything else on the lock
+     * screen just switched.
+     */
+    private void migrateStandardTemplates(String oldLang, String newLang) {
+        List<String> oldQuick = standardTemplates(oldLang, R.array.quick_lock_standard_templates);
+        List<String> newQuick = standardTemplates(newLang, R.array.quick_lock_standard_templates);
+        store.setQuickLockText(migrateValue(store.getQuickLockText(), oldQuick, newQuick));
+        store.setQuickLockTemplates(migrateList(store.getQuickLockTemplates(), oldQuick, newQuick));
+
+        List<String> oldSchedule = standardTemplates(oldLang, R.array.schedule_lock_standard_templates);
+        List<String> newSchedule = standardTemplates(newLang, R.array.schedule_lock_standard_templates);
+        store.setScheduleLockText(migrateValue(store.getScheduleLockText(), oldSchedule, newSchedule));
+        store.setScheduleLockTemplates(migrateList(store.getScheduleLockTemplates(), oldSchedule, newSchedule));
+    }
+
+    private List<String> standardTemplates(String lang, int arrayResId) {
+        return java.util.Arrays.asList(
+                Localization.contextForLanguage(context, lang).getResources().getStringArray(arrayResId));
+    }
+
+    private static String migrateValue(String current, List<String> oldStandard, List<String> newStandard) {
+        int idx = oldStandard.indexOf(current);
+        return (idx >= 0 && idx < newStandard.size()) ? newStandard.get(idx) : current;
+    }
+
+    private static List<String> migrateList(List<String> current, List<String> oldStandard, List<String> newStandard) {
+        List<String> result = new ArrayList<>();
+        for (String t : current) {
+            result.add(migrateValue(t, oldStandard, newStandard));
+        }
+        return result;
     }
 
     Response handleEmail(Map<String, String> params) {
@@ -369,23 +416,20 @@ class AdminHandlers {
                 ? formApiKey.trim() : store.getEmailApiKey();
 
         if (email == null || email.trim().isEmpty() || apiKey == null || apiKey.trim().isEmpty()) {
-            return AdminWebServer.page(AdminTemplates.emailTestResultHtml(false,
-                    "Enter a recovery email and a Resend API key above (or save them first), then try again."));
+            return AdminWebServer.page(templates.emailTestResultHtml(false, tr(R.string.err_email_test_missing)));
         }
         try {
-            EmailSender.sendTestEmailSync(email, apiKey);
+            EmailSender.sendTestEmailSync(context, email, apiKey);
             Log.i(TAG, "Test email sent successfully");
-            return AdminWebServer.page(AdminTemplates.emailTestResultHtml(true,
-                    "Test email sent to " + email + " — check your inbox."));
+            return AdminWebServer.page(templates.emailTestResultHtml(true, tr(R.string.msg_test_email_sent, email)));
         } catch (Exception e) {
             Log.w(TAG, "Test email failed", e);
-            return AdminWebServer.page(AdminTemplates.emailTestResultHtml(false,
-                    "Failed to send: " + e.getMessage()));
+            return AdminWebServer.page(templates.emailTestResultHtml(false, tr(R.string.err_test_email_failed, e.getMessage())));
         }
     }
 
     Response handleQuickLockStop() {
-        LockController.unlock(context);
+        LockController.unlockOverridingSchedule(context);
         ScheduleEnforcer.enforceNow(context);
         Log.i(TAG, "Quick lock stopped from web UI");
         return AdminWebServer.redirect("/");
@@ -429,11 +473,12 @@ class AdminHandlers {
             Integer start = parseMinutesStrict(params.get("start_" + day));
             Integer end = parseMinutesStrict(params.get("end_" + day));
             if (restricted[day] && (start == null || end == null)) {
-                return AdminWebServer.page(templates.scheduleHtml(AdminTemplates.DAY_NAMES[day] + ": enter both times as HH:MM.", params));
+                return AdminWebServer.page(templates.scheduleHtml(
+                        tr(R.string.web_schedule_day_time_error, templates.dayName(day)), params));
             }
             if (restricted[day] && end <= start) {
-                return AdminWebServer.page(templates.scheduleHtml(AdminTemplates.DAY_NAMES[day] + ": end time must be after start time "
-                        + "(no overnight windows in this version).", params));
+                return AdminWebServer.page(templates.scheduleHtml(
+                        tr(R.string.web_schedule_day_order_error, templates.dayName(day)), params));
             }
             starts[day] = start != null ? start : 8 * 60;
             ends[day] = end != null ? end : 20 * 60;
@@ -443,7 +488,7 @@ class AdminHandlers {
         }
         ScheduleEnforcer.enforceNow(context);
         Log.i(TAG, "Schedule saved from web UI");
-        return AdminWebServer.page(templates.scheduleHtml("Schedule saved."));
+        return AdminWebServer.page(templates.scheduleHtml(tr(R.string.web_schedule_saved)));
     }
 
     Response handleBonus(Map<String, String> params) {
@@ -501,7 +546,7 @@ class AdminHandlers {
         store.setWebServerDisabled(true);
         new android.os.Handler(context.getMainLooper()).postDelayed(() ->
                 context.stopService(new android.content.Intent(context, WebServerService.class)), 1000);
-        return AdminWebServer.page(AdminTemplates.webServerDisabledHtml());
+        return AdminWebServer.page(templates.webServerDisabledHtml());
     }
 
     Response handleFactoryReset() {
@@ -582,23 +627,11 @@ class AdminHandlers {
         String curlLine = addr != null
                 ? "curl -T your-build.apk -H \"X-Update-Token: " + token + "\" -b cookies.txt http://" + addr + "/update"
                 : "curl -T your-build.apk -H \"X-Update-Token: " + token + "\" -b cookies.txt http://" + placeholderAddr + "/update";
-        String mdnsNote = mdnsAddr != null
-                ? "\n(Browser-only shortcut: the dashboard is also reachable at http://" + mdnsAddr
-                        + " — the curl command above still uses the IP directly, for reliability.)\n"
-                : "";
+        String mdnsNote = mdnsAddr != null ? tr(R.string.email_update_token_mdns_note, mdnsAddr) : "";
         long tokenTtlMinutes = UPDATE_TOKEN_TTL_MS / 60_000L;
-        EmailSender.sendAsync(context, "Your one-time app-update token",
-                "Your one-time token to push a new app build to the tablet is:\n\n" + token
-                        + "\n\nIt expires in " + tokenTtlMinutes + " minutes and works once. "
-                        + "Steps to push and install a build:\n\n"
-                        + "1. Make sure cookies.txt holds a logged-in session (curl -c cookies.txt -X POST "
-                        + "http://" + (addr != null ? addr : placeholderAddr) + "/login --data-urlencode \"password=...\").\n"
-                        + "2. Upload the build:\n   " + curlLine + "\n"
-                        + "3. Check the SHA-256 printed back matches your local build.\n"
-                        + "4. On the dashboard, click \"Install staged build now\" — then confirm the one "
-                        + "install prompt that appears on the tablet itself.\n" + mdnsNote
-                        + "\nIf you didn't request this, disable OTA updates from the dashboard and change "
-                        + "the admin password.",
+        EmailSender.sendAsync(context, tr(R.string.email_update_token_subject),
+                tr(R.string.email_update_token_body, token, tokenTtlMinutes,
+                        (addr != null ? addr : placeholderAddr), curlLine, mdnsNote),
                 (success, error) -> Log.i(TAG, "Update token email: "
                         + (success ? "sent" : "failed (" + error + ")")));
         Log.i(TAG, "Update token requested from dashboard");
@@ -682,10 +715,8 @@ class AdminHandlers {
         String hashHex = toHex(sha256.digest());
 
         Log.i(TAG, "New build staged: " + staged.length() + " bytes, sha256=" + hashHex);
-        EmailSender.sendAsync(context, "New app build uploaded",
-                "A new app build (" + staged.length() + " bytes, SHA-256 " + hashHex + ") was uploaded to "
-                        + "the tablet and is staged for install. If this wasn't you, disable OTA updates "
-                        + "immediately from the dashboard and change the admin password.",
+        EmailSender.sendAsync(context, tr(R.string.email_build_uploaded_subject),
+                tr(R.string.email_build_uploaded_body, staged.length(), hashHex),
                 (success, error) -> Log.i(TAG, "Update-upload alert email: "
                         + (success ? "sent" : "failed (" + error + ")")));
 
@@ -704,8 +735,8 @@ class AdminHandlers {
         }
         boolean launched = UpdateInstaller.launchInstall(context, staged);
         Log.i(TAG, "Install prompt " + (launched ? "triggered" : "FAILED to trigger") + " for staged build");
-        EmailSender.sendAsync(context, "App update install triggered",
-                "The install prompt for the staged app build was just triggered on the tablet.",
+        EmailSender.sendAsync(context, tr(R.string.email_install_triggered_subject),
+                tr(R.string.email_install_triggered_body),
                 (success, error) -> Log.i(TAG, "Update-install alert email: "
                         + (success ? "sent" : "failed (" + error + ")")));
         return AdminWebServer.redirect("/");
