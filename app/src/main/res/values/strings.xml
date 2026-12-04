@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- App label for the launcher icon aliases (AndroidManifest.xml) — not run
+         through Localization/the in-app language setting, since the OS resolves
+         activity-alias labels itself using the device's system locale. Left
+         untranslated as a brand name. -->
+    <string name="app_name">Screen Locker</string>
+
     <!-- Lock screen (spec 3.7: this file is the English variant and also the
          fallback for keys not overridden in values-ru/values-pt). -->
     <string name="lock_header">LOCKED</string>
@@ -154,6 +160,17 @@
         <item>Sans</item>
         <item>Serif</item>
         <item>Monospace</item>
+    </string-array>
+
+    <string name="web_app_icon_heading">App icon</string>
+    <string name="web_app_icon_hint">Changes the icon and shortcut shown on the tablet\'s home screen — handy if you\'d rather it not stand out.</string>
+    <string name="web_save_icon_button">Save icon</string>
+    <string-array name="icon_labels">
+        <item>Default (blue)</item>
+        <item>Red</item>
+        <item>Green</item>
+        <item>Purple</item>
+        <item>Orange</item>
     </string-array>
 
     <string name="web_math_difficulty_heading">Recovery math difficulty</string>

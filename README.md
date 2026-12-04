@@ -18,6 +18,7 @@ Parental screen-time control for a single kid's Android tablet (built and tested
 - **Quick lock** — lock the tablet right now, with a custom message, either indefinitely (until the next scheduled window or a manual unlock) or for a preset/custom number of minutes.
 - **Hand-off mode** — temporarily disable every restriction (e.g. to lend the tablet to someone else).
 - **Lock screen customization** — background/text color and font, plus per-situation message templates.
+- **App icon** — pick from 5 color variants for the home-screen icon, switchable anytime from the dashboard with no reinstall.
 - **Fully localized** — the lock screen *and* the entire web dashboard work in English, Russian, or Portuguese; switch anytime from the dashboard, no restart needed.
 - **Always-visible status** — badges for an unreachable tablet or any non-standard lock state (e.g. unlocked while the schedule says it shouldn't be), so nothing is ever silently out of sync.
 - **Recovery, three independent ways** — a 4-digit email code, a one-time secret password, and a fully offline fallback (hidden gesture + an age-scaled multiplication challenge) that also opens a local Admin panel on the tablet itself.

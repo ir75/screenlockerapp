@@ -19,6 +19,8 @@ import java.util.Map;
  */
 class AdminTemplates {
     private static final String[] FONT_VALUES = {"default", "sans", "serif", "monospace"};
+    private static final String[] ICON_KEYS = {"default", "red", "green", "purple", "orange"};
+    private static final String[] ICON_SWATCH_COLORS = {"#2563EB", "#DC2626", "#16A34A", "#7C3AED", "#EA580C"};
     private static final String[] LANG_VALUES = {"ru", "en", "pt"};
 
     private final Context context;
@@ -368,6 +370,13 @@ class AdminTemplates {
                 + "<button type='submit'>" + tr(R.string.web_save_appearance_button) + "</button>"
                 + "</form></div>"
                 + "<div class='card'>"
+                + "<h1>" + tr(R.string.web_app_icon_heading) + "</h1>"
+                + "<p class='muted'>" + tr(R.string.web_app_icon_hint) + "</p>"
+                + "<form method='POST' action='/icon'>" + csrfField()
+                + iconOptionsHtml(store.getAppIcon())
+                + "<button type='submit' style='margin-top:8px'>" + tr(R.string.web_save_icon_button) + "</button>"
+                + "</form></div>"
+                + "<div class='card'>"
                 + "<h1>" + tr(R.string.web_math_difficulty_heading) + "</h1>"
                 + "<form method='POST' action='/child-age'>" + csrfField()
                 + "<label>" + tr(R.string.web_child_age_label) + "</label>"
@@ -592,6 +601,22 @@ class AdminTemplates {
             sb.append("<option value='").append(FONT_VALUES[i]);
             if (FONT_VALUES[i].equals(selected)) sb.append("' selected='selected");
             sb.append("'>").append(labels[i]).append("</option>");
+        }
+        return sb.toString();
+    }
+
+    private String iconOptionsHtml(String selected) {
+        String[] labels = Localization.localizedContext(context).getResources().getStringArray(R.array.icon_labels);
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < ICON_KEYS.length; i++) {
+            sb.append("<label style='display:flex;align-items:center;gap:8px;margin:6px 0;font-weight:normal'>")
+                    .append("<input type='radio' name='icon' value='").append(ICON_KEYS[i]).append("'")
+                    .append(ICON_KEYS[i].equals(selected) ? " checked" : "")
+                    .append(">")
+                    .append("<span style='display:inline-block;width:18px;height:18px;border-radius:5px;background:")
+                    .append(ICON_SWATCH_COLORS[i]).append(";flex-shrink:0'></span>")
+                    .append(labels[i])
+                    .append("</label>");
         }
         return sb.toString();
     }

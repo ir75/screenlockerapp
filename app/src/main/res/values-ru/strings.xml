@@ -135,6 +135,17 @@
         <item>Моноширинный</item>
     </string-array>
 
+    <string name="web_app_icon_heading">Значок приложения</string>
+    <string name="web_app_icon_hint">Меняет значок и ярлык на домашнем экране планшета — удобно, если не хочется, чтобы он бросался в глаза.</string>
+    <string name="web_save_icon_button">Сохранить значок</string>
+    <string-array name="icon_labels">
+        <item>По умолчанию (синий)</item>
+        <item>Красный</item>
+        <item>Зелёный</item>
+        <item>Фиолетовый</item>
+        <item>Оранжевый</item>
+    </string-array>
+
     <string name="web_math_difficulty_heading">Сложность примера для восстановления</string>
     <string name="web_save_button">Сохранить</string>
 

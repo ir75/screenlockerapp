@@ -135,6 +135,17 @@
         <item>Monoespaçada</item>
     </string-array>
 
+    <string name="web_app_icon_heading">Ícone do aplicativo</string>
+    <string name="web_app_icon_hint">Altera o ícone e o atalho exibidos na tela inicial do tablet — útil se preferir que ele não chame atenção.</string>
+    <string name="web_save_icon_button">Salvar ícone</string>
+    <string-array name="icon_labels">
+        <item>Padrão (azul)</item>
+        <item>Vermelho</item>
+        <item>Verde</item>
+        <item>Roxo</item>
+        <item>Laranja</item>
+    </string-array>
+
     <string name="web_math_difficulty_heading">Dificuldade do cálculo de recuperação</string>
     <string name="web_save_button">Salvar</string>
 

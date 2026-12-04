@@ -54,6 +54,7 @@ public class SettingsStore {
     private static final String KEY_LOCK_BG_COLOR = "lock_bg_color";
     private static final String KEY_LOCK_TEXT_COLOR = "lock_text_color";
     private static final String KEY_LOCK_FONT = "lock_font";
+    private static final String KEY_APP_ICON = "app_icon";
 
     private static final String KEY_QUICK_LOCK_TEMPLATES = "quick_lock_templates";
     private static final String KEY_LOCK_LANGUAGE = "lock_language";
@@ -437,6 +438,16 @@ public class SettingsStore {
                 .putInt(KEY_LOCK_TEXT_COLOR, textColor)
                 .putString(KEY_LOCK_FONT, font)
                 .apply();
+    }
+
+    /** One of IconManager.ICON_KEYS ("default" / "red" / "green" / "purple" /
+     * "orange") — which pre-baked launcher icon activity-alias is enabled. */
+    public String getAppIcon() {
+        return prefs.getString(KEY_APP_ICON, "default");
+    }
+
+    public void setAppIcon(String icon) {
+        prefs.edit().putString(KEY_APP_ICON, icon).apply();
     }
 
     // ---- Saved quick-lock templates (spec 3.3), separate from the one-off text ----

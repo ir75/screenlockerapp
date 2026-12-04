@@ -68,4 +68,24 @@ public class AdminHandlersTest {
 
         assertEquals(0, store.getBonusUntil());
     }
+
+    @Test
+    public void handleSetIcon_validKey_savesIt() {
+        Map<String, String> params = new HashMap<>();
+        params.put("icon", "purple");
+
+        handlers.handleSetIcon(params);
+
+        assertEquals("purple", store.getAppIcon());
+    }
+
+    @Test
+    public void handleSetIcon_unknownKey_leavesStoredIconUnchanged() {
+        Map<String, String> params = new HashMap<>();
+        params.put("icon", "rainbow");
+
+        handlers.handleSetIcon(params);
+
+        assertEquals("default", store.getAppIcon());
+    }
 }

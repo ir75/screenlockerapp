@@ -169,6 +169,9 @@ public class AdminWebServer extends NanoHTTPD {
                 case "/appearance":
                     if (method == Method.POST) return handlers.handleAppearance(params);
                     break;
+                case "/icon":
+                    if (method == Method.POST) return handlers.handleSetIcon(params);
+                    break;
                 case "/quicklock/templates":
                     if (method == Method.POST) return handlers.handleSaveTemplates(params);
                     break;

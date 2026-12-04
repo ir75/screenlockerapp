@@ -448,6 +448,16 @@ class AdminHandlers {
         return AdminWebServer.redirect("/");
     }
 
+    Response handleSetIcon(Map<String, String> params) {
+        String icon = params.get("icon");
+        if (IconManager.isValidKey(icon)) {
+            IconManager.setIcon(context, icon);
+            store.setAppIcon(icon);
+            Log.i(TAG, "App icon changed from web UI: " + icon);
+        }
+        return AdminWebServer.redirect("/");
+    }
+
     private static int parseHexColor(String hex, int fallback) {
         if (hex == null) return fallback;
         hex = hex.trim();

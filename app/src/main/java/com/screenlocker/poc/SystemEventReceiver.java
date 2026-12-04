@@ -39,5 +39,13 @@ public class SystemEventReceiver extends BroadcastReceiver {
             Log.i(TAG, "Starting web server after " + action);
             ContextCompat.startForegroundService(context, new Intent(context, WebServerService.class));
         }
+
+        // An app update (MY_PACKAGE_REPLACED) resets every <activity-alias>
+        // back to its manifest-declared enabled state, which would silently
+        // revert a parent's chosen launcher icon back to the default on every
+        // update unless re-applied here from the saved preference.
+        if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
+            IconManager.setIcon(context, new SettingsStore(context).getAppIcon());
+        }
     }
 }
