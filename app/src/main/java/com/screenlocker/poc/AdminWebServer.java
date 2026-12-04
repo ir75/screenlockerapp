@@ -56,9 +56,12 @@ public class AdminWebServer extends NanoHTTPD {
     // token (handleUpdateUpload's X-Update-Token check). It's also naturally
     // exempt from the CSRF check below since that only applies to POST and
     // this route is PUT with a raw binary body, not a submittable HTML form.
+    // /api/usage is also public: it's polled by Home Assistant, not a
+    // logged-in browser, and is gated by its own long-lived token
+    // (handleUsageApi) instead of the admin session/CSRF machinery below.
     private static final java.util.Set<String> PUBLIC_ROUTES = new java.util.HashSet<>(java.util.Arrays.asList(
             "/login", "/forgot-password", "/forgot-password/request-code",
-            "/forgot-password/reset", "/logout"));
+            "/forgot-password/reset", "/logout", "/api/usage"));
 
     @Override
     public Response serve(IHTTPSession session) {
@@ -139,6 +142,14 @@ public class AdminWebServer extends NanoHTTPD {
                     // or session-state work beyond the auth/session check
                     // already done above.
                     return newFixedLengthResponse(Response.Status.OK, "text/plain", "OK");
+                case "/api/usage":
+                    return handlers.handleUsageApi(params, session.getHeaders().get("authorization"));
+                case "/usage-tracking/toggle":
+                    if (method == Method.POST) return handlers.handleUsageTrackingToggle(params);
+                    break;
+                case "/usage-tracking/regenerate-token":
+                    if (method == Method.POST) return handlers.handleUsageTokenRegenerate();
+                    break;
                 case "/quicklock":
                     if (method == Method.POST) return handlers.handleQuickLock(params);
                     break;

@@ -78,4 +78,69 @@ public class SettingsStoreTest {
         assertEquals("Hora de dormir", store.getQuickLockText());
         assertEquals("A tela está bloqueada", store.getScheduleLockText());
     }
+
+    @Test
+    public void usageTracking_offByDefault() {
+        assertEquals(false, store.isUsageTrackingEnabled());
+    }
+
+    @Test
+    public void usageApiToken_isStableAcrossReads() {
+        String first = store.getUsageApiToken();
+        String second = store.getUsageApiToken();
+        assertEquals(first, second);
+        assertEquals(48, first.length()); // 24 bytes, hex-encoded
+    }
+
+    @Test
+    public void usageApiToken_regenerateProducesADifferentValue() {
+        String before = store.getUsageApiToken();
+        store.regenerateUsageApiToken();
+        String after = store.getUsageApiToken();
+        org.junit.Assert.assertNotEquals(before, after);
+    }
+
+    @Test
+    public void usageTracking_screenOnThenOffAccumulatesSeconds() {
+        long t0 = 1_700_000_000_000L; // fixed instant, same local day regardless of machine TZ
+        store.recordScreenOn(t0);
+        store.recordScreenOff(t0 + 90_000); // 90s later
+
+        assertEquals(90, store.getUsageSecondsToday(t0 + 90_000));
+    }
+
+    @Test
+    public void usageTracking_includesTheOpenIntervalWhileScreenIsStillOn() {
+        long t0 = 1_700_000_000_000L;
+        store.recordScreenOn(t0);
+
+        assertEquals(true, store.isScreenOnRightNow());
+        assertEquals(30, store.getUsageSecondsToday(t0 + 30_000));
+    }
+
+    @Test
+    public void usageTracking_repeatedReadsDoNotDoubleCount() {
+        long t0 = 1_700_000_000_000L;
+        store.recordScreenOn(t0);
+        store.recordScreenOff(t0 + 10_000);
+
+        store.getUsageSecondsToday(t0 + 10_000);
+        store.getUsageSecondsToday(t0 + 10_000);
+
+        assertEquals(10, store.getUsageSecondsToday(t0 + 10_000));
+    }
+
+    @Test
+    public void usageTracking_resetsOnANewCalendarDay() {
+        long day1Noon = java.time.LocalDate.of(2026, 1, 1)
+                .atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+        long day2Noon = java.time.LocalDate.of(2026, 1, 2)
+                .atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+
+        store.recordScreenOn(day1Noon);
+        store.recordScreenOff(day1Noon + 60_000);
+        assertEquals(60, store.getUsageSecondsToday(day1Noon + 60_000));
+
+        assertEquals(0, store.getUsageSecondsToday(day2Noon));
+    }
 }

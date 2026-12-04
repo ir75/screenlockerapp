@@ -116,6 +116,11 @@
             android:exported="false"
             android:foregroundServiceType="specialUse" />
 
+        <service
+            android:name=".UsageTrackingService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse" />
+
         <receiver
             android:name=".LockDeviceAdminReceiver"
             android:exported="true"

@@ -3,7 +3,10 @@ package com.screenlocker.poc;
 import static fi.iki.elonen.NanoHTTPD.newFixedLengthResponse;
 
 import android.content.Context;
+import android.content.Intent;
 import android.util.Log;
+
+import androidx.core.content.ContextCompat;
 
 import java.security.SecureRandom;
 import java.util.ArrayList;
@@ -616,6 +619,54 @@ class AdminHandlers {
         }
         Log.i(TAG, "mDNS hostname set to " + sanitized);
         return AdminWebServer.redirect("/");
+    }
+
+    // ---- Usage tracking (screen-on time, for a Home Assistant integration) ----
+
+    Response handleUsageTrackingToggle(Map<String, String> params) {
+        boolean enable = "1".equals(params.get("enabled"));
+        store.setUsageTrackingEnabled(enable);
+        Intent serviceIntent = new Intent(context, UsageTrackingService.class);
+        if (enable) {
+            ContextCompat.startForegroundService(context, serviceIntent);
+        } else {
+            context.stopService(serviceIntent);
+        }
+        Log.i(TAG, "Usage tracking " + (enable ? "enabled" : "disabled") + " from dashboard");
+        return AdminWebServer.redirect("/");
+    }
+
+    Response handleUsageTokenRegenerate() {
+        store.regenerateUsageApiToken();
+        Log.i(TAG, "Usage API token regenerated from dashboard");
+        return AdminWebServer.redirect("/");
+    }
+
+    /** No session/cookie involved on purpose — this is meant to be polled by
+     * Home Assistant's REST sensor, not a browser with a logged-in parent.
+     * Authenticated by its own long-lived token instead (query param or
+     * Authorization header), checked here rather than in the route table
+     * since it's the opposite of every other route: public by default,
+     * closed unless the token matches. */
+    Response handleUsageApi(Map<String, String> params, String authHeader) {
+        if (!store.isUsageTrackingEnabled()) {
+            return newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "Not found");
+        }
+
+        String provided = params.get("token");
+        if (provided == null && authHeader != null && authHeader.startsWith("Bearer ")) {
+            provided = authHeader.substring("Bearer ".length());
+        }
+        String expected = store.getUsageApiToken();
+        if (provided == null || !PasswordUtil.constantTimeEquals(expected, provided)) {
+            return newFixedLengthResponse(Response.Status.UNAUTHORIZED, "text/plain", "Unauthorized");
+        }
+
+        long now = System.currentTimeMillis();
+        String json = "{\"screen_on\":" + store.isScreenOnRightNow()
+                + ",\"seconds_today\":" + store.getUsageSecondsToday(now)
+                + ",\"updated_at\":" + now + "}";
+        return newFixedLengthResponse(Response.Status.OK, "application/json", json);
     }
 
     Response handleRequestUpdateToken() {

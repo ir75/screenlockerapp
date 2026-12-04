@@ -176,6 +176,14 @@
     <string name="web_mdns_desc">Открывайте эту панель по имени вместо ввода IP-адреса — например, %1$s — с любого устройства в той же сети. По умолчанию выключено.</string>
     <string name="web_mdns_disable_button">Отключить упрощённый адрес</string>
     <string name="web_mdns_enable_button">Включить упрощённый адрес</string>
+
+    <string name="web_usage_tracking_heading">Учёт использования (Home Assistant)</string>
+    <string name="web_usage_tracking_desc">Считает, сколько времени экран физически включён (это не то же самое, что заблокирован этим приложением) — отдаётся небольшим JSON-эндпоинтом для REST-сенсора Home Assistant. По умолчанию выключено — планшет сам ничего никуда не отправляет, Home Assistant сам опрашивает эндпоинт.</string>
+    <string name="web_usage_tracking_disable_button">Отключить учёт использования</string>
+    <string name="web_usage_tracking_enable_button">Включить учёт использования</string>
+    <string name="web_usage_tracking_url_label">Используйте этот URL как REST-сенсор в Home Assistant:</string>
+    <string name="web_usage_tracking_regenerate_button">Перегенерировать токен</string>
+    <string name="web_usage_tracking_regenerate_confirm">Перегенерировать токен? Старый перестанет работать — обновите настройки Home Assistant новым значением.</string>
     <string name="web_mdns_name_label">Имя</string>
     <string name="web_save_name_button">Сохранить имя</string>
     <string name="web_mdns_reachable">Сейчас доступно по адресу %1$s</string>

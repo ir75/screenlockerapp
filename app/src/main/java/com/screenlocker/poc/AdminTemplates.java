@@ -199,6 +199,7 @@ class AdminTemplates {
                         : tr(R.string.web_quick_lock_until_next));
         boolean mdnsEnabled = store.isMdnsEnabled();
         String mdnsAddr = WebServerService.getBoundMdnsAddress();
+        boolean usageTrackingEnabled = store.isUsageTrackingEnabled();
         boolean otaEnabled = store.isOtaUpdatesEnabled();
         java.io.File stagedUpdate = UpdateInstaller.stagedFile(context);
         boolean hasStagedUpdate = stagedUpdate.exists();
@@ -436,6 +437,24 @@ class AdminTemplates {
                         + "<p class='muted' style='margin-top:10px'>" + (mdnsAddr != null
                                 ? tr(R.string.web_mdns_reachable, "http://" + escapeHtml(mdnsAddr))
                                 : tr(R.string.web_mdns_starting)) + "</p>") : "")
+                + "</div>"
+                + "<div class='card'>"
+                + "<h1>" + tr(R.string.web_usage_tracking_heading) + "</h1>"
+                + "<p class='muted'>" + tr(R.string.web_usage_tracking_desc) + "</p>"
+                + "<form method='POST' action='/usage-tracking/toggle'>" + csrfField()
+                + "<input type='hidden' name='enabled' value='" + (usageTrackingEnabled ? "0" : "1") + "'>"
+                + "<button type='submit' class='" + (usageTrackingEnabled ? "danger" : "") + "'>"
+                + (usageTrackingEnabled ? tr(R.string.web_usage_tracking_disable_button) : tr(R.string.web_usage_tracking_enable_button)) + "</button>"
+                + "</form>"
+                + (usageTrackingEnabled ? ("<p class='muted' style='margin-top:10px'>"
+                        + tr(R.string.web_usage_tracking_url_label) + "<br>"
+                        + "<code style='word-break:break-all'>http://" + escapeHtml(WebServerService.getBoundAddress())
+                        + "/api/usage?token=" + escapeHtml(store.getUsageApiToken()) + "</code></p>"
+                        + "<form method='POST' action='/usage-tracking/regenerate-token' style='margin-top:8px' "
+                        + "onsubmit=\"return confirm('" + jsEscape(tr(R.string.web_usage_tracking_regenerate_confirm)) + "')\">"
+                        + csrfField()
+                        + "<button type='submit'>" + tr(R.string.web_usage_tracking_regenerate_button) + "</button>"
+                        + "</form>") : "")
                 + "</div>"
                 + "<div class='card'>"
                 + "<h1>" + tr(R.string.web_ota_heading) + "</h1>"

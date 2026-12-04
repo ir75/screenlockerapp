@@ -16,6 +16,7 @@ final class AppIds {
     // ---- Notification IDs ----
     static final int NOTIFICATION_LOCK_OVERLAY = 1;
     static final int NOTIFICATION_WEB_SERVER = 2;
+    static final int NOTIFICATION_USAGE_TRACKING = 3;
 
     // ---- PendingIntent / AlarmManager request codes ----
     static final int REQUEST_CODE_SCHEDULE_ALARM = 100;

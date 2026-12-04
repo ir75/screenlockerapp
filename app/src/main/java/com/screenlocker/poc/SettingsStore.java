@@ -55,6 +55,11 @@ public class SettingsStore {
     private static final String KEY_LOCK_TEXT_COLOR = "lock_text_color";
     private static final String KEY_LOCK_FONT = "lock_font";
     private static final String KEY_APP_ICON = "app_icon";
+    private static final String KEY_USAGE_TRACKING_ENABLED = "usage_tracking_enabled";
+    private static final String KEY_USAGE_API_TOKEN = "usage_api_token";
+    private static final String KEY_SCREEN_ON_SINCE = "screen_on_since";
+    private static final String KEY_USAGE_SECONDS_TODAY = "usage_seconds_today";
+    private static final String KEY_USAGE_DAY_EPOCH = "usage_day_epoch";
 
     private static final String KEY_QUICK_LOCK_TEMPLATES = "quick_lock_templates";
     private static final String KEY_LOCK_LANGUAGE = "lock_language";
@@ -448,6 +453,102 @@ public class SettingsStore {
 
     public void setAppIcon(String icon) {
         prefs.edit().putString(KEY_APP_ICON, icon).apply();
+    }
+
+    // ---- Usage tracking (screen-on time, for a Home Assistant integration) ----
+    // Deliberately "screen on", not UsageStatsManager's "user interacted" —
+    // that's what was asked for (passively watching counts), and it avoids an
+    // extra permission the parent would have to grant through Settings.
+    // Off by default; GET /api/usage answers only while enabled, which is also
+    // the dashboard's own kill switch for the whole feature.
+
+    public boolean isUsageTrackingEnabled() {
+        return prefs.getBoolean(KEY_USAGE_TRACKING_ENABLED, false);
+    }
+
+    public void setUsageTrackingEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_USAGE_TRACKING_ENABLED, enabled).apply();
+    }
+
+    /** Generated on first use, not at setup — most tablets will never turn
+     * this on, so there's no reason to mint a token nobody asked for. */
+    public String getUsageApiToken() {
+        String token = prefs.getString(KEY_USAGE_API_TOKEN, null);
+        if (token == null) {
+            token = randomHexToken();
+            prefs.edit().putString(KEY_USAGE_API_TOKEN, token).apply();
+        }
+        return token;
+    }
+
+    public void regenerateUsageApiToken() {
+        prefs.edit().putString(KEY_USAGE_API_TOKEN, randomHexToken()).apply();
+    }
+
+    private String randomHexToken() {
+        byte[] bytes = new byte[24];
+        new java.security.SecureRandom().nextBytes(bytes);
+        StringBuilder sb = new StringBuilder();
+        for (byte b : bytes) sb.append(String.format("%02x", b));
+        return sb.toString();
+    }
+
+    /** ScreenStateReceiver calls this on ACTION_SCREEN_ON. */
+    public void recordScreenOn(long nowMillis) {
+        prefs.edit().putLong(KEY_SCREEN_ON_SINCE, nowMillis).apply();
+    }
+
+    /** ScreenStateReceiver calls this on ACTION_SCREEN_OFF — folds the
+     * just-finished on-interval into today's total before clearing the
+     * open-interval marker. */
+    public void recordScreenOff(long nowMillis) {
+        long since = prefs.getLong(KEY_SCREEN_ON_SINCE, 0);
+        if (since > 0 && nowMillis > since) {
+            addUsageSeconds((nowMillis - since) / 1000, nowMillis);
+        }
+        prefs.edit().putLong(KEY_SCREEN_ON_SINCE, 0).apply();
+    }
+
+    public boolean isScreenOnRightNow() {
+        return prefs.getLong(KEY_SCREEN_ON_SINCE, 0) > 0;
+    }
+
+    /** Seconds the screen has been on today, including whatever's left of an
+     * interval still in progress right now — safe to call repeatedly (e.g.
+     * Home Assistant polling) since it only rolls the day over, never double
+     * counts a closed interval. */
+    public long getUsageSecondsToday(long nowMillis) {
+        rolloverDayIfNeeded(nowMillis);
+        long total = prefs.getLong(KEY_USAGE_SECONDS_TODAY, 0);
+        long since = prefs.getLong(KEY_SCREEN_ON_SINCE, 0);
+        if (since > 0 && nowMillis > since) {
+            total += (nowMillis - since) / 1000;
+        }
+        return total;
+    }
+
+    private void addUsageSeconds(long seconds, long nowMillis) {
+        rolloverDayIfNeeded(nowMillis);
+        long total = prefs.getLong(KEY_USAGE_SECONDS_TODAY, 0) + seconds;
+        prefs.edit().putLong(KEY_USAGE_SECONDS_TODAY, total).apply();
+    }
+
+    /** Resets the accumulator exactly once per local calendar day — driven
+     * entirely by the nowMillis callers already pass in, not a background
+     * timer, so a day with the screen never touched just never rolls over
+     * (nothing to reset) and this stays trivially testable. */
+    private void rolloverDayIfNeeded(long nowMillis) {
+        long today = java.time.Instant.ofEpochMilli(nowMillis)
+                .atZone(java.time.ZoneId.systemDefault())
+                .toLocalDate()
+                .toEpochDay();
+        long storedDay = prefs.getLong(KEY_USAGE_DAY_EPOCH, Long.MIN_VALUE);
+        if (storedDay != today) {
+            prefs.edit()
+                    .putLong(KEY_USAGE_DAY_EPOCH, today)
+                    .putLong(KEY_USAGE_SECONDS_TODAY, 0)
+                    .apply();
+        }
     }
 
     // ---- Saved quick-lock templates (spec 3.3), separate from the one-off text ----

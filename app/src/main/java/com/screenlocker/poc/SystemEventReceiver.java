@@ -40,6 +40,14 @@ public class SystemEventReceiver extends BroadcastReceiver {
             ContextCompat.startForegroundService(context, new Intent(context, WebServerService.class));
         }
 
+        // Same two events kill UsageTrackingService's registered receiver the
+        // same way they kill the web server — restart it too, if the parent
+        // has it turned on.
+        if (mayNeedWebServerRestart && new SettingsStore(context).isUsageTrackingEnabled()) {
+            Log.i(TAG, "Starting usage tracking after " + action);
+            ContextCompat.startForegroundService(context, new Intent(context, UsageTrackingService.class));
+        }
+
         // An app update (MY_PACKAGE_REPLACED) resets every <activity-alias>
         // back to its manifest-declared enabled state, which would silently
         // revert a parent's chosen launcher icon back to the default on every

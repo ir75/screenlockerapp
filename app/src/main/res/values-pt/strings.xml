@@ -176,6 +176,14 @@
     <string name="web_mdns_desc">Acesse este painel pelo nome em vez de digitar o endereço IP — por exemplo, %1$s — de qualquer dispositivo na mesma rede. Desativado por padrão.</string>
     <string name="web_mdns_disable_button">Desativar endereço facilitado</string>
     <string name="web_mdns_enable_button">Ativar endereço facilitado</string>
+
+    <string name="web_usage_tracking_heading">Rastreamento de uso (Home Assistant)</string>
+    <string name="web_usage_tracking_desc">Registra por quanto tempo a tela está fisicamente ligada (não é o mesmo que bloqueada por este aplicativo) — exposto como um pequeno endpoint JSON para um sensor REST do Home Assistant. Desativado por padrão — o tablet nunca envia nada sozinho, é o Home Assistant que consulta.</string>
+    <string name="web_usage_tracking_disable_button">Desativar rastreamento de uso</string>
+    <string name="web_usage_tracking_enable_button">Ativar rastreamento de uso</string>
+    <string name="web_usage_tracking_url_label">Use esta URL como sensor REST no Home Assistant:</string>
+    <string name="web_usage_tracking_regenerate_button">Gerar novo token</string>
+    <string name="web_usage_tracking_regenerate_confirm">Gerar um novo token? O antigo deixará de funcionar — atualize a configuração do Home Assistant com o novo valor.</string>
     <string name="web_mdns_name_label">Nome</string>
     <string name="web_save_name_button">Salvar nome</string>
     <string name="web_mdns_reachable">Atualmente acessível em %1$s</string>

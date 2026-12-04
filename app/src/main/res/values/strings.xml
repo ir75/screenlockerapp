@@ -203,6 +203,14 @@
     <string name="web_mdns_desc">Reach this panel by name instead of typing the IP address — e.g. %1$s — from any device on the same network. Off by default.</string>
     <string name="web_mdns_disable_button">Disable easier address</string>
     <string name="web_mdns_enable_button">Enable easier address</string>
+
+    <string name="web_usage_tracking_heading">Usage tracking (Home Assistant)</string>
+    <string name="web_usage_tracking_desc">Tracks how long the screen is physically on (not the same as locked by this app), exposed as a small JSON endpoint for a Home Assistant REST sensor. Off by default — nothing is ever sent out by the tablet itself, Home Assistant polls it.</string>
+    <string name="web_usage_tracking_disable_button">Disable usage tracking</string>
+    <string name="web_usage_tracking_enable_button">Enable usage tracking</string>
+    <string name="web_usage_tracking_url_label">Use this URL as a Home Assistant REST sensor:</string>
+    <string name="web_usage_tracking_regenerate_button">Regenerate token</string>
+    <string name="web_usage_tracking_regenerate_confirm">Regenerate the token? The old one will stop working — update your Home Assistant config with the new one.</string>
     <string name="web_mdns_name_label">Name</string>
     <string name="web_save_name_button">Save name</string>
     <string name="web_mdns_reachable">Currently reachable at %1$s</string>

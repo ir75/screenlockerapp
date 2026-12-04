@@ -25,6 +25,7 @@ Parental screen-time control for a single kid's Android tablet (built and tested
 - **Email alerts** — notified on suspicious login attempts and password resets (via [Resend](https://resend.com), send-only API key).
 - **OTA app updates** *(optional, off by default)* — push a bugfix build over Wi-Fi without taking the tablet away from your kid; gated by a one-time emailed token on top of the admin login.
 - **Easier address** *(optional, off by default)* — reach the dashboard as `<name>.local` instead of typing an IP.
+- **Usage tracking for Home Assistant** *(optional, off by default)* — a small token-authenticated JSON endpoint reporting how long the screen has physically been on today, for a Home Assistant REST sensor. Pull-only: the tablet never calls out anywhere itself, so there's nothing to retry or fail loudly if it's off your network.
 
 For the full technical spec, every design decision, and the complete development/testing log (what was tried, what broke, what got fixed), see **[SPEC.md](SPEC.md)**.
 

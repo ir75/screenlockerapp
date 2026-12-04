@@ -11,8 +11,11 @@ import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
+
+import fi.iki.elonen.NanoHTTPD.Response;
 
 @RunWith(RobolectricTestRunner.class)
 public class AdminHandlersTest {
@@ -87,5 +90,65 @@ public class AdminHandlersTest {
         handlers.handleSetIcon(params);
 
         assertEquals("default", store.getAppIcon());
+    }
+
+    @Test
+    public void handleUsageTrackingToggle_persistsEnabledState() {
+        Map<String, String> params = new HashMap<>();
+        params.put("enabled", "1");
+
+        handlers.handleUsageTrackingToggle(params);
+
+        assertTrue(store.isUsageTrackingEnabled());
+    }
+
+    @Test
+    public void handleUsageApi_whenFeatureDisabled_returnsNotFound() {
+        Response resp = handlers.handleUsageApi(new HashMap<>(), null);
+
+        assertEquals(Response.Status.NOT_FOUND, resp.getStatus());
+    }
+
+    @Test
+    public void handleUsageApi_withoutToken_returnsUnauthorized() {
+        store.setUsageTrackingEnabled(true);
+
+        Response resp = handlers.handleUsageApi(new HashMap<>(), null);
+
+        assertEquals(Response.Status.UNAUTHORIZED, resp.getStatus());
+    }
+
+    @Test
+    public void handleUsageApi_withWrongToken_returnsUnauthorized() {
+        store.setUsageTrackingEnabled(true);
+        Map<String, String> params = new HashMap<>();
+        params.put("token", "not-the-real-token");
+
+        Response resp = handlers.handleUsageApi(params, null);
+
+        assertEquals(Response.Status.UNAUTHORIZED, resp.getStatus());
+    }
+
+    @Test
+    public void handleUsageApi_withCorrectQueryToken_returnsJson() throws Exception {
+        store.setUsageTrackingEnabled(true);
+        Map<String, String> params = new HashMap<>();
+        params.put("token", store.getUsageApiToken());
+
+        Response resp = handlers.handleUsageApi(params, null);
+
+        assertEquals(Response.Status.OK, resp.getStatus());
+        String body = new String(resp.getData().readAllBytes(), StandardCharsets.UTF_8);
+        assertTrue(body.contains("seconds_today"));
+        assertTrue(body.contains("screen_on"));
+    }
+
+    @Test
+    public void handleUsageApi_withCorrectBearerHeader_returnsJson() {
+        store.setUsageTrackingEnabled(true);
+
+        Response resp = handlers.handleUsageApi(new HashMap<>(), "Bearer " + store.getUsageApiToken());
+
+        assertEquals(Response.Status.OK, resp.getStatus());
     }
 }
