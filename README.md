@@ -1,14 +1,25 @@
 # Screen Locker
 
-Parental screen-time control for a single kid's Android tablet (built and tested on an Amazon Fire HD 10). One parent, one tablet, no companion app, no cloud account — everything is managed from a browser on your own Wi-Fi network.
+Parental screen-time control for a single kid's Android tablet (built and tested on an Amazon Fire HD 10). One parent, one tablet, no companion app, no cloud account, no subscription — everything is managed from a browser on your own Wi-Fi network.
+
+[![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](#requirements)
+[![Tests](https://img.shields.io/github/actions/workflow/status/ir75/screenlockerapp/tests.yml?branch=master&label=tests)](https://github.com/ir75/screenlockerapp/actions)
+[![Latest release](https://img.shields.io/github/v/release/ir75/screenlockerapp)](https://github.com/ir75/screenlockerapp/releases)
+[![License: MIT](https://img.shields.io/github/license/ir75/screenlockerapp)](LICENSE)
+
+<img src="docs/images/07-dashboard.png" width="360" alt="Web admin dashboard: status, schedule, bonus time, and quick lock cards">
+
+**[What it does](#what-it-does)** · **[Requirements](#requirements)** · **[Installing](#installing-on-the-tablet)** · **[Uninstalling](#uninstalling)** · **[Recovering access](#recovering-access)** · **[Building from source](#building-from-source)**
 
 ## What it does
 
 - **Daily schedule** — set allowed hours per day of the week; the tablet locks itself outside that window.
-- **Bonus time** — grant extra time on the spot without touching the schedule.
-- **Quick lock** — lock the tablet right now, with a custom message, either indefinitely (until the next scheduled window) or for a set number of minutes.
+- **Bonus time** — grant extra time on the spot without touching the schedule, with a live countdown and a one-tap cancel.
+- **Quick lock** — lock the tablet right now, with a custom message, either indefinitely (until the next scheduled window or a manual unlock) or for a preset/custom number of minutes.
 - **Hand-off mode** — temporarily disable every restriction (e.g. to lend the tablet to someone else).
-- **Lock screen customization** — background/text color, font, and language (English, Russian, Portuguese).
+- **Lock screen customization** — background/text color and font, plus per-situation message templates.
+- **Fully localized** — the lock screen *and* the entire web dashboard work in English, Russian, or Portuguese; switch anytime from the dashboard, no restart needed.
+- **Always-visible status** — badges for an unreachable tablet or any non-standard lock state (e.g. unlocked while the schedule says it shouldn't be), so nothing is ever silently out of sync.
 - **Recovery, three independent ways** — a 4-digit email code, a one-time secret password, and a fully offline fallback (hidden gesture + an age-scaled multiplication challenge) that also opens a local Admin panel on the tablet itself.
 - **Email alerts** — notified on suspicious login attempts and password resets (via [Resend](https://resend.com), send-only API key).
 - **OTA app updates** *(optional, off by default)* — push a bugfix build over Wi-Fi without taking the tablet away from your kid; gated by a one-time emailed token on top of the admin login.
