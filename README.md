@@ -9,6 +9,8 @@ Parental screen-time control for a single kid's Android tablet (built and tested
 
 <img src="docs/images/07-dashboard.png" width="360" alt="Web admin dashboard: status, schedule, bonus time, and quick lock cards">
 
+**📖 [Parent's Guide](docs/GUIDE.md)** — step-by-step instructions for every scenario (schedule, bonus time, quick lock, password recovery, Home Assistant, troubleshooting, and more).
+
 **[What it does](#what-it-does)** · **[Requirements](#requirements)** · **[Installing](#installing-on-the-tablet)** · **[Uninstalling](#uninstalling)** · **[Recovering access](#recovering-access)** · **[Home Assistant](#home-assistant-integration)** · **[Building from source](#building-from-source)**
 
 ## What it does
@@ -27,7 +29,7 @@ Parental screen-time control for a single kid's Android tablet (built and tested
 - **Easier address** *(optional, off by default)* — reach the dashboard as `<name>.local` instead of typing an IP.
 - **Usage tracking for Home Assistant** *(optional, off by default)* — a small token-authenticated JSON endpoint reporting how long the screen has physically been on today, for a Home Assistant REST sensor. Pull-only: the tablet never calls out anywhere itself, so there's nothing to retry or fail loudly if it's off your network.
 
-For step-by-step instructions on every scenario above (setting a schedule, granting bonus time, recovering a forgotten password, troubleshooting a badge you don't recognize, and more), see the **[Parent's Guide](docs/GUIDE.md)**. For the full technical spec, every design decision, and the complete development/testing log (what was tried, what broke, what got fixed), see **[SPEC.md](SPEC.md)**.
+For the full technical spec, every design decision, and the complete development/testing log (what was tried, what broke, what got fixed), see **[SPEC.md](SPEC.md)**.
 
 ## Requirements
 
