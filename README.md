@@ -9,7 +9,7 @@ Parental screen-time control for a single kid's Android tablet (built and tested
 
 <img src="docs/images/07-dashboard.png" width="360" alt="Web admin dashboard: status, schedule, bonus time, and quick lock cards">
 
-**[What it does](#what-it-does)** · **[Requirements](#requirements)** · **[Installing](#installing-on-the-tablet)** · **[Uninstalling](#uninstalling)** · **[Recovering access](#recovering-access)** · **[Building from source](#building-from-source)**
+**[What it does](#what-it-does)** · **[Requirements](#requirements)** · **[Installing](#installing-on-the-tablet)** · **[Uninstalling](#uninstalling)** · **[Recovering access](#recovering-access)** · **[Home Assistant](#home-assistant-integration)** · **[Building from source](#building-from-source)**
 
 ## What it does
 
@@ -27,7 +27,7 @@ Parental screen-time control for a single kid's Android tablet (built and tested
 - **Easier address** *(optional, off by default)* — reach the dashboard as `<name>.local` instead of typing an IP.
 - **Usage tracking for Home Assistant** *(optional, off by default)* — a small token-authenticated JSON endpoint reporting how long the screen has physically been on today, for a Home Assistant REST sensor. Pull-only: the tablet never calls out anywhere itself, so there's nothing to retry or fail loudly if it's off your network.
 
-For the full technical spec, every design decision, and the complete development/testing log (what was tried, what broke, what got fixed), see **[SPEC.md](SPEC.md)**.
+For step-by-step instructions on every scenario above (setting a schedule, granting bonus time, recovering a forgotten password, troubleshooting a badge you don't recognize, and more), see the **[Parent's Guide](docs/GUIDE.md)**. For the full technical spec, every design decision, and the complete development/testing log (what was tried, what broke, what got fixed), see **[SPEC.md](SPEC.md)**.
 
 ## Requirements
 
@@ -78,6 +78,39 @@ This also removes all of the app's own settings (password, schedule, recovery em
 If you forget the admin password:
 - Use **"Forgot password"** on the login page (4-digit email code or your one-time secret password), or
 - On the tablet itself: tap the gear icon in the lock screen's bottom-right corner, then tap the same spot 7 more times within 15 seconds, confirm with "yes"/"да"/"sim", and solve the multiplication challenge. This resets the password on the spot and also opens a full local Admin panel — no network required.
+
+## Home Assistant integration
+
+The dashboard only shows *current* state (locked or not, bonus active or not) — it doesn't keep history. If you want a graph of screen-on time over the week, an automation ("notify me if the tablet's screen is on past bedtime even though it's not locked"), or just a tile on your existing smart-home dashboard, that needs to live in Home Assistant.
+
+This is deliberately a narrow, honest feature: it answers "has the screen been physically on, and for how long today" — not whether the app currently considers it locked (Home Assistant can already infer that from your own schedule), and not detailed app-usage/interaction data (that would need a separate Android permission granted by hand on the tablet). It's also pull-only: the tablet never calls out anywhere itself, Home Assistant just polls a small JSON endpoint. If the tablet is off your home network, Home Assistant gets a timeout on its own side — nothing on the tablet retries or loops trying to reach it.
+
+1. In the dashboard's **Usage tracking (Home Assistant)** card, click **Enable usage tracking**. A URL with a private token appears — copy it.
+2. Add to Home Assistant's `configuration.yaml` (or the equivalent via the UI):
+
+   ```yaml
+   binary_sensor:
+     - platform: rest
+       name: "Kid's tablet screen on"
+       resource: "http://<tablet-ip>:8080/api/usage?token=<token-from-dashboard>"
+       value_template: "{{ value_json.screen_on }}"
+       device_class: occupancy
+       scan_interval: 30
+       timeout: 5
+
+   sensor:
+     - platform: rest
+       name: "Kid's tablet screen time today"
+       resource: "http://<tablet-ip>:8080/api/usage?token=<token-from-dashboard>"
+       value_template: "{{ value_json.seconds_today }}"
+       unit_of_measurement: "s"
+       scan_interval: 30
+       timeout: 5
+   ```
+
+3. Restart Home Assistant (or reload the REST integration). `seconds_today` resets at local midnight on the tablet.
+
+If the token ever leaks, hit **Regenerate token** in the dashboard and update the URL in your config — the old token stops working immediately.
 
 ## Building from source
 
